@@ -1,0 +1,6 @@
+{
+  "name": "Carol of the Bells",
+  "description": "An interactive 3D audio-reactive particle experience synchronized to Carol of the Bells, evolving from a spiraling Christmas tree and starburst explosion into a winter scene with floating typographic lyrics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
