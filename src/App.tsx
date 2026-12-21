@@ -14,6 +14,8 @@ import {
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const flashOverlayRef = useRef<HTMLDivElement | null>(null);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  const bottomBarRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<CarolAudioEngine | null>(null);
   const sceneRef = useRef<SceneController | null>(null);
 
@@ -42,9 +44,17 @@ export default function App() {
     controller.setManualCameraCallback((manual) => {
       setIsManualCamera(manual);
     });
-    controller.setFlashCallback((intensity) => {
+    controller.setFlashCallback((intensity, colorHex, barFactor) => {
       if (flashOverlayRef.current) {
         flashOverlayRef.current.style.opacity = intensity.toFixed(3);
+        flashOverlayRef.current.style.background = `radial-gradient(circle at 50% 45%, ${colorHex}b3 0%, ${colorHex}33 48%, rgba(0,0,0,0) 80%)`;
+      }
+      const barPct = startedRef.current ? (barFactor * 5.2).toFixed(2) : '0';
+      if (topBarRef.current) {
+        topBarRef.current.style.height = `${barPct}vh`;
+      }
+      if (bottomBarRef.current) {
+        bottomBarRef.current.style.height = `${barPct}vh`;
       }
     });
 
@@ -204,7 +214,7 @@ export default function App() {
         }}
       />
 
-      {/* Subtle golden Insta-edit lens-kiss flash overlay driven at 60fps via ref */}
+      {/* Color-matched Insta-edit lens-kiss flash overlay driven at 60fps via ref */}
       <div
         ref={flashOverlayRef}
         aria-hidden="true"
@@ -212,8 +222,22 @@ export default function App() {
         style={{
           opacity: 0,
           background:
-            'radial-gradient(circle at 50% 44%, rgba(255,228,158,0.68) 0%, rgba(232,194,107,0.2) 48%, rgba(232,194,107,0) 78%)',
+            'radial-gradient(circle at 50% 45%, rgba(255,212,133,0.7) 0%, rgba(255,212,133,0.2) 48%, rgba(0,0,0,0) 80%)',
         }}
+      />
+
+      {/* Sleek breathing anamorphic cinema letterbox mattes (zero re-renders, pure CSS) */}
+      <div
+        ref={topBarRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-[7] bg-[#010205]"
+        style={{ height: 0 }}
+      />
+      <div
+        ref={bottomBarRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 left-0 right-0 z-[7] bg-[#010205]"
+        style={{ height: 0 }}
       />
 
       {/* Screen-reader live region for active floating lyric phrase */}
@@ -221,38 +245,46 @@ export default function App() {
         {activeLyricText ?? ''}
       </div>
 
-      {/* Minimal Top Corner Title & post-finale Replay button */}
+      {/* Minimal Top Corner Title, Creator Credit & post-finale Replay button */}
       {hasStarted && (
         <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-center justify-between px-6 py-5 sm:px-10">
-          <span className="font-xmas text-lg sm:text-xl tracking-[0.02em] text-[#f5f2eb]/80 whitespace-nowrap shrink-0">
-            Carol of the Bells
+          <span className="font-xmas text-lg sm:text-xl tracking-[0.02em] text-[#f5f2eb]/85 whitespace-nowrap shrink-0">
+            A Midnight Christmas
           </span>
 
-          {hasEnded && (
-            <button
-              type="button"
-              onClick={handleReplay}
-              className="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md border border-[#e8c26b]/45 bg-[#080a10]/65 text-[12px] font-medium tracking-[0.06em] text-[#f5d98e] hover:border-[#f5d98e] hover:text-[#fff6dc] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e8c26b]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Replay</span>
-            </button>
-          )}
+          <div className="flex items-center gap-4 shrink-0">
+            <span className="hidden sm:inline font-serif italic text-[13px] tracking-[0.06em] text-[#e8c26b]/75 whitespace-nowrap">
+              by Senpai Ronzai
+            </span>
+            {hasEnded && (
+              <button
+                type="button"
+                onClick={handleReplay}
+                className="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md border border-[#e8c26b]/45 bg-[#080a10]/65 text-[12px] font-medium tracking-[0.06em] text-[#f5d98e] hover:border-[#f5d98e] hover:text-[#fff6dc] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e8c26b]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Replay</span>
+              </button>
+            )}
+          </div>
         </header>
       )}
 
       {/* Initial Start Invitation over Black Canvas */}
       {!hasStarted && (
         <section className="fixed inset-0 z-30 flex flex-col items-center justify-center px-6 text-center pointer-events-none">
-          <div className="pointer-events-auto flex flex-col items-center max-w-xl">
+          <div className="pointer-events-auto flex flex-col items-center max-w-2xl">
+            <p className="text-[12px] sm:text-[13px] uppercase tracking-[0.26em] text-[#e8c26b]/85 mb-3">
+              A Christmas Experience
+            </p>
             <h1
-              className="font-script text-[#f5f2eb] tracking-[0.015em] leading-[1.08]"
-              style={{ fontSize: 'clamp(3.3rem, 7.2vw, 5.6rem)', textWrap: 'balance' }}
+              className="font-script text-[#f5f2eb] tracking-[0.015em] leading-[1.06]"
+              style={{ fontSize: 'clamp(3.3rem, 7.6vw, 5.8rem)', textWrap: 'balance' }}
             >
-              Carol of the Bells
+              A Midnight Christmas
             </h1>
-            <p className="mt-3 text-[15px] sm:text-base text-[#f5f2eb]/65 leading-relaxed max-w-md">
-              Turn on sound to watch particles form a sculpted evergreen, burst at the crescendo, and weave winter lyrics to the beat.
+            <p className="mt-4 text-[15px] sm:text-base text-[#f5f2eb]/70 leading-relaxed max-w-md">
+              Turn on sound and step inside a living 3D winter story — sculpted from pure particles, snow, and holiday music.
             </p>
             <button
               type="button"
@@ -260,8 +292,11 @@ export default function App() {
               className="mt-8 inline-flex items-center gap-2.5 px-7 py-3.5 rounded-md bg-[#e8c26b] text-[#05060a] text-[14px] font-semibold tracking-[0.02em] hover:bg-[#f2d385] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f5f2eb]"
             >
               <Play className="w-4 h-4 fill-current" />
-              <span>Play Experience</span>
+              <span>Enter Experience</span>
             </button>
+            <p className="mt-7 font-serif italic text-[15px] sm:text-base tracking-[0.08em] text-[#e8c26b]/85">
+              Crafted by Senpai Ronzai
+            </p>
           </div>
         </section>
       )}

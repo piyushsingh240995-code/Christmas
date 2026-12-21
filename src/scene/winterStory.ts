@@ -704,76 +704,76 @@ export function createWinterStory(pixelRatio: number): WinterStoryController {
     const isHome = sceneId === 3 || isFinale;
     const isSilver = sceneId === 2 || /silver|sweet|snow|bell/i.test(lyricText);
 
-    // Smooth per-scene hero spotlighting so each cut genuinely transforms the 3D world
-    const targetBellGlow = sceneId === 0 || isFinale ? 1.0 : isBell ? 0.65 : 0.24;
+    // High-contrast per-scene hero spotlighting so EVERY cut visibly transforms the 3D world!
+    const targetBellGlow = sceneId === 0 || isFinale ? 1.0 : isBell ? 0.58 : 0.14;
     const targetBellSpark = sceneId === 0 || /bell|ding|ring|pound|sound|tone/i.test(lyricText)
       ? 1.0
       : isFinale
-        ? 0.3
+        ? 0.35
         : 0.0;
-    const targetChoirGlow = sceneId === 1 || isFinale ? 1.0 : isChoir ? 0.65 : 0.26;
-    const targetChoirMotes = sceneId === 1 || isFinale ? 1.0 : 0.05;
-    const targetSleighGlow = sceneId === 2 || isFinale ? 1.0 : 0.06;
-    const targetFrost = isSilver ? 1.0 : 0.08;
-    const targetVillageGlow = isHome ? 1.0 : 0.32;
-    const targetSnowmanGlow = isHome ? 1.0 : 0.28;
-    const targetMoonGlow = sceneId === 1 || sceneId === 2 || isFinale ? 0.72 : 0.32;
+    const targetChoirGlow = sceneId === 1 || isFinale ? 1.0 : isChoir ? 0.58 : 0.16;
+    const targetChoirMotes = sceneId === 1 || isFinale ? 1.0 : 0.0;
+    const targetSleighGlow = sceneId === 2 || isFinale ? 1.0 : 0.03;
+    const targetFrost = isSilver ? 1.0 : 0.04;
+    const targetVillageGlow = isHome ? 1.0 : 0.18;
+    const targetSnowmanGlow = isHome ? 1.0 : 0.18;
+    const targetMoonGlow = sceneId === 1 || sceneId === 2 || isFinale ? 0.92 : 0.24;
 
-    bellGlow += (targetBellGlow - bellGlow) * 0.065;
-    bellSparkMix += (targetBellSpark - bellSparkMix) * 0.07;
-    choirGlow += (targetChoirGlow - choirGlow) * 0.065;
-    choirMoteMix += (targetChoirMotes - choirMoteMix) * 0.06;
-    sleighGlow += (targetSleighGlow - sleighGlow) * 0.055;
-    frostMix += (targetFrost - frostMix) * 0.055;
-    villageGlow += (targetVillageGlow - villageGlow) * 0.06;
-    snowmanGlow += (targetSnowmanGlow - snowmanGlow) * 0.06;
-    moonGlow += (targetMoonGlow - moonGlow) * 0.05;
+    bellGlow += (targetBellGlow - bellGlow) * 0.14;
+    bellSparkMix += (targetBellSpark - bellSparkMix) * 0.14;
+    choirGlow += (targetChoirGlow - choirGlow) * 0.14;
+    choirMoteMix += (targetChoirMotes - choirMoteMix) * 0.13;
+    sleighGlow += (targetSleighGlow - sleighGlow) * 0.11;
+    frostMix += (targetFrost - frostMix) * 0.12;
+    villageGlow += (targetVillageGlow - villageGlow) * 0.13;
+    snowmanGlow += (targetSnowmanGlow - snowmanGlow) * 0.13;
+    moonGlow += (targetMoonGlow - moonGlow) * 0.11;
 
     moon.mat.uniforms.uOpacity.value = winterMix * moonGlow;
-    moon.mat.uniforms.uPulse.value = beatPulse * (sceneId === 1 || sceneId === 2 ? 0.32 : 0.16);
+    moon.mat.uniforms.uPulse.value = beatPulse * (sceneId === 1 || sceneId === 2 ? 0.48 : 0.16);
 
-    // Swinging twin golden bells on beat + spark bursts!
-    const swingAmp = 0.2 + (sceneId === 0 ? 0.36 : isBell ? 0.24 : 0.04) + beatPulse * 0.14;
-    bellLeftPivot.rotation.z = Math.sin(elapsed * 3.1) * swingAmp;
-    bellRightPivot.rotation.z = Math.sin(elapsed * 3.1 + Math.PI) * swingAmp;
-    bellLeft.mat.uniforms.uOpacity.value = winterMix * bellGlow * (1 - outroMix * 0.12);
-    bellRight.mat.uniforms.uOpacity.value = winterMix * bellGlow * (1 - outroMix * 0.12);
-    bellLeft.mat.uniforms.uPulse.value = sceneId === 0 || isBell ? beatPulse * 1.1 : beatPulse * 0.15;
-    bellRight.mat.uniforms.uPulse.value = sceneId === 0 || isBell ? beatPulse * 1.1 : beatPulse * 0.15;
+    // Big bold swinging twin golden bells on beat + spark bursts!
+    const swingAmp = 0.24 + (sceneId === 0 ? 0.52 : isBell ? 0.32 : 0.04) + beatPulse * 0.22;
+    bellLeftPivot.rotation.z = Math.sin(elapsed * 3.4) * swingAmp;
+    bellRightPivot.rotation.z = Math.sin(elapsed * 3.4 + Math.PI) * swingAmp;
+    bellLeft.mat.uniforms.uOpacity.value = winterMix * bellGlow * (1 - outroMix * 0.1);
+    bellRight.mat.uniforms.uOpacity.value = winterMix * bellGlow * (1 - outroMix * 0.1);
+    bellLeft.mat.uniforms.uPulse.value = sceneId === 0 || isBell ? beatPulse * 1.4 : beatPulse * 0.14;
+    bellRight.mat.uniforms.uPulse.value = sceneId === 0 || isBell ? beatPulse * 1.4 : beatPulse * 0.14;
 
     bsMat.uniforms.uTime.value = elapsed;
     bsMat.uniforms.uActive.value = winterMix * bellSparkMix;
 
-    // Village cottages, mini tree & vintage lamp spotlighted cleanly in Snow Valley & Finale
+    // Village cottages, mini tree & vintage lamp blaze warmly in Snow Valley & Finale
     village.mat.uniforms.uOpacity.value = winterMix * villageGlow;
     village.mat.uniforms.uPulse.value = isHome
-      ? 0.24 + Math.sin(elapsed * 4.0) * 0.18 + beatPulse * 0.32
-      : beatPulse * 0.1;
+      ? 0.34 + Math.sin(elapsed * 4.4) * 0.22 + beatPulse * 0.46
+      : beatPulse * 0.08;
 
-    // Singing carolers swaying harmoniously together + warm musical motes!
+    // Singing carolers swaying & bouncing energetically with musical motes!
     [caroler1, caroler2, caroler3].forEach((c, idx) => {
-      c.group.rotation.z = Math.sin(elapsed * 2.2 + idx * 0.7) * (sceneId === 1 ? 0.11 : isChoir ? 0.08 : 0.035);
-      c.group.position.y = -2.15 + Math.abs(Math.sin(elapsed * 4.4 + idx)) * (sceneId === 1 ? 0.1 : isChoir ? 0.06 : 0.015);
+      c.group.rotation.z = Math.sin(elapsed * 2.6 + idx * 0.7) * (sceneId === 1 ? 0.15 : isChoir ? 0.1 : 0.03);
+      c.group.position.y = -2.15 + Math.abs(Math.sin(elapsed * 5.0 + idx)) * (sceneId === 1 ? 0.16 : isChoir ? 0.08 : 0.015);
       c.mat.uniforms.uOpacity.value = winterMix * choirGlow;
-      c.mat.uniforms.uPulse.value = sceneId === 1 || isChoir ? beatPulse * 0.72 : beatPulse * 0.14;
+      c.mat.uniforms.uPulse.value = sceneId === 1 || isChoir ? beatPulse * 0.95 : beatPulse * 0.12;
     });
     nMat.uniforms.uTime.value = elapsed;
     nMat.uniforms.uActive.value = winterMix * choirMoteMix;
 
     // Snowman gently bouncing happily
-    snowmanGroup.rotation.z = Math.sin(elapsed * 2.0) * (isHome ? 0.075 : 0.045);
+    snowmanGroup.rotation.z = Math.sin(elapsed * 2.3) * (isHome ? 0.11 : 0.045);
     snowman.mat.uniforms.uOpacity.value = winterMix * snowmanGlow;
-    snowman.mat.uniforms.uPulse.value = isHome ? beatPulse * 0.38 : beatPulse * 0.14;
+    snowman.mat.uniforms.uPulse.value = isHome ? beatPulse * 0.55 : beatPulse * 0.12;
 
-    // Santa's sleigh + golden stardust comet trail sweeping across upper moonlit sky arch!
-    const glide = ((songTime - 24.0) * 0.065) % 1.0;
+    // Santa's sleigh + golden stardust comet trail sweeping dynamically across upper moonlit sky arch!
+    const glide = ((songTime - 24.0) * 0.085) % 1.0;
     const xPath = -22 + Math.max(0, glide) * 44;
-    sleighGroup.position.set(xPath, 9.2 + Math.sin(elapsed * 1.8) * 0.42 + Math.sin(glide * Math.PI) * 1.1, -13.5);
-    sleighGroup.rotation.z = Math.cos(glide * Math.PI) * 0.09;
+    sleighGroup.position.set(xPath, 9.2 + Math.sin(elapsed * 2.2) * 0.55 + Math.sin(glide * Math.PI) * 1.4, -13.0);
+    sleighGroup.rotation.z = Math.cos(glide * Math.PI) * 0.12;
     sleigh.mat.uniforms.uOpacity.value = winterMix * sleighGlow;
-    sleigh.mat.uniforms.uPulse.value = isSleigh ? beatPulse * 0.42 : beatPulse * 0.12;
-    sleighTrail.mat.uniforms.uOpacity.value = winterMix * sleighGlow * 0.65;
-    sleighTrail.mat.uniforms.uPulse.value = isSleigh ? beatPulse * 0.55 : beatPulse * 0.12;
+    sleigh.mat.uniforms.uPulse.value = isSleigh ? beatPulse * 0.68 : beatPulse * 0.1;
+    sleighTrail.mat.uniforms.uOpacity.value = winterMix * sleighGlow * 0.8;
+    sleighTrail.mat.uniforms.uPulse.value = isSleigh ? beatPulse * 0.85 : beatPulse * 0.1;
 
     // Flanking silver frost sparkle rain
     fMat.uniforms.uTime.value = elapsed;
