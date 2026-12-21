@@ -1,6 +1,6 @@
 # Carol of the Bells
 
-An audio-reactive 3D particle film built with **React**, **TypeScript**, and **Three.js**. On a midnight black canvas, **220,000 pure living particles** drift inward to the opening bells, sculpt a 20-tier Nordmann spruce with zero solid primitives, detonate from the Bethlehem crown star on the loudest orchestral peak, and unfold into a moonlit winter valley where **15,500-particle serif lyrics** morph seamlessly in sync with the choir before settling into a quiet **`Merry Christmas` / *`by Senpai Ronzai`*** finale.
+An audio-reactive 3D particle film built with **React**, **TypeScript**, and **Three.js**. On a midnight black canvas, **214,000 pure living particles** drift inward to the opening bells, sculpt a 13-tier scalloped evergreen with twin champagne ribbons, fairy lights, and 88 glass baubles, detonate from the Bethlehem crown star on the loudest orchestral peak, and unfold into a moonlit winter valley where **16,000-particle `NormalBlending` serif lyrics** auto-fit every device screen with a champagne karaoke sweep, bell ripple rings, live audio waveform thread, and foreground bokeh snow before settling into a quiet **`Merry Christmas` / *`by Senpai Ronzai`*** finale.
 
 ---
 
@@ -25,7 +25,7 @@ To swap tracks in the future, drop a new file at `public/audio/carol.mp3` (or up
 ```text
 public/
   audio/
-    carol.mp3                  # Active synchronized soundtrack (88.61s)
+    carol.mp3                  # Active synchronized soundtrack (85.37s, leading silence trimmed)
 
 src/
   App.tsx                      # App shell, isolated WebGL mount, title, caption, Replay button
@@ -34,23 +34,23 @@ src/
   audio/
     carolAudio.ts              # HTMLAudioElement + Web Audio AnalyserNode, beat detector & soft tail shimmer
   scene/
-    timeline.ts                # Single source of truth: audio URL, acts, onset-locked tree & winter lyrics
-    particleData.ts            # Deterministic procedural builders (220,000 tree + 8,000 star + debris + snow)
-    lyricSampler.ts            # Offscreen canvas glyph sampler -> 3D curved particle target buffers
-    carolScene.ts              # Custom GLSL shaders, ACES color pipeline, subtle bloom, 70mm camera rail
+    timeline.ts                # Single source of truth: audio URL, acts, predictive onset-locked lyrics
+    particleData.ts            # 13-tier scalloped evergreen, ribbons, fairy lights, 88 glass baubles & crown star
+    lyricSampler.ts            # Dynamic measureText canvas sampler -> responsive curved particle targets
+    carolScene.ts              # Custom GLSL shaders, NormalBlending lyrics, frustum auto-fit, bokeh & 70mm crane rail
 ```
 
 ---
 
-## Choreography & Timeline (`0:00` – `1:33`)
+## Choreography & Timeline (`0:00` – `1:30`)
 
 | Act | Time | Direction |
 | --- | --- | --- |
-| **Gather** | `0:00 – 0:06.2` | Silent prelude (`0:00 – 0:03.42`) holds a low wide shot while stardust swirls inward. First lyric enters right on `3.42s`. |
-| **Ascend** | `0:06.2 – 0:25.0` | Strictly clockwise ascending crane glide with two poised, breathing close-up passes (`9:00` and `3:00`), silhouette reveal (`12:00`), and focal compression into the crown star (`46° → 38°`). |
-| **Starburst** | `0:25.0 – 0:27.3` | Exact loudest peak (`25.00s`) triggers a crystalline crown-star explosion, shockwave ring, and pull-back into the moonlit winter forest. |
-| **Winter Lyrics** | `0:27.3 – 1:23.2` | Aristocratic ultra-slow Technocrane drift while onset-locked `Cormorant Garamond` particle lyrics morph left-to-right across both verses and the double choral reprise. |
-| **Finale** | `1:23.2 – 1:33.2` | Soft natural choir decay blends into an airy crystalline chime, golden-blue aurora, orbiting stardust wreath, **`Merry Christmas` / *`by Senpai Ronzai`***, and a top-right `Replay` button. |
+| **Gather** | `0:00 – 0:03.8` | Music starts immediately on frame 1; stardust spirals swiftly into the 13-tier sculpted evergreen as *"Hark! how the bells"* sings. |
+| **Ascend** | `0:03.8 – 0:21.78` | Strictly clockwise ascending crane glide with twin champagne spiral ribbons, tier-edge fairy lights, 88 glass baubles, poised close-ups (`9:00` & `3:00`), and focal compression into the crown star. |
+| **Starburst** | `0:21.78 – 0:23.88` | Exact loudest peak triggers a crystalline crown-star explosion, shockwave ring, and smooth pull-back into the moonlit winter valley. |
+| **Winter Lyrics** | `0:23.88 – 1:19.95` | Ultra-slow Technocrane drift while crisp zero-glow engraved `Cormorant Garamond` lyrics auto-fit any screen ratio above a soft radial scrim, accompanied by a karaoke spark sweep, golden bell ripples, and a live waveform thread. |
+| **Finale** | `1:19.95 – 1:30.0` | Natural choir decay blends into an airy crystalline chime, golden-blue aurora, orbiting stardust wreath, **`Merry Christmas` / *`by Senpai Ronzai`***, and a top-right `Replay` button. |
 
 ---
 
@@ -58,17 +58,19 @@ src/
 
 | Layer | Count | Blending | Role |
 | --- | --- | --- | --- |
-| Spruce Foliage, Core, Trunk & Frost Rings | `178,000` | `NormalBlending` | Dense 20-tier feathered boughs, deep shadow core, cedar bark, concentric mirror-frost pool |
-| Garlands, Jewels, Helices & Embers | `34,000` | `AdditiveBlending` | Triple champagne ribbons, 148 spherical jewel baubles, orbiting stardust helices, embers |
-| Bethlehem Crown Star | `8,000` | `AdditiveBlending` | Faceted 8-point crown star with twin tilted armillary rings |
-| Starburst Debris | `3,200` | `AdditiveBlending` | High-velocity radial sparks with drag and gravity |
-| Winter Snowfall | `2,800` | `NormalBlending` | Gentle depth-drifting alpine flakes |
-| Finale Wreath Halo | `800` | `AdditiveBlending` | Subtle golden sparks framing the closing title card |
-| Floating Serif Lyrics | `15,500` | `AdditiveBlending` | Engraved Cormorant Garamond particle typography |
+| Scalloped Evergreen, Core, Trunk & Frost Rings | `166,000` | `NormalBlending` | 13-tier harmonic pine skirts, deep shadow core, walnut trunk, concentric mirror-frost pool |
+| Ribbons, Fairy Lights, Baubles & Embers | `40,000` | `AdditiveBlending` | Twin sweeping champagne ribbons, tier-edge fairy lights, 88 sphere-shaded glass baubles, stardust |
+| Bethlehem Crown Star | `8,000` | `AdditiveBlending` | Faceted crown star seated flush at the apex |
+| Starburst Debris | `3,000` | `AdditiveBlending` | High-velocity radial sparks with drag and gravity |
+| Winter Snowfall | `2,200` | `NormalBlending` | Gentle depth-drifting alpine flakes |
+| Foreground Bokeh Snow | `54` | `NormalBlending` | Out-of-focus aperture discs providing 70mm foreground parallax |
+| Finale Wreath Halo | `700` | `AdditiveBlending` | Subtle golden sparks framing the closing title card (responsively scaled) |
+| Floating Serif Lyrics | `16,000` | `NormalBlending` | Razor-crisp engraved Cormorant Garamond particle typography (zero blowout glow) |
 
 **Rendering Pipeline:**
 - `ACESFilmicToneMapping` at `0.94` exposure with deep midnight background (`#010205`) and a subtle CSS radial edge vignette (zero `backdrop-filter`).
-- Half-resolution `UnrealBloomPass` dialed to high restraint (`threshold: 0.92`, `strength: 0.085`, `radius: 0.20`) so only crown star highlights softly kiss the lens.
+- Half-resolution `UnrealBloomPass` dialed to high restraint (`threshold: 0.92`, `strength: 0.08`, `radius: 0.20`) so only crown star highlights softly kiss the lens.
+- Lyrics use `NormalBlending` with frustum-computed `fitScale` + `ctx.measureText` auto-sizing so lines never clip off-screen on mobile portrait, tablet, laptop, or ultrawide displays.
 - Zero per-vertex texture fetches on the tree layers — smooth analytical audio uniforms (`uBass`, `uMid`, `uTreble`, `uBeatPulse`, `uPeak`) drive motion.
 - Scatter trigonometry is bypassed automatically once assembly completes (`ease >= 0.999`), and DPR is capped at `1.5` (`1.0` on software WebGL).
 
@@ -98,12 +100,12 @@ npm run build    # Produces production bundle in dist/
 ## Master Plan & Polish Roadmap
 
 1. **Completed — Core Architecture & Audio Sync**
-   - Renamed soundtrack to `public/audio/carol.mp3` and centralized it in `src/scene/timeline.ts`.
-   - Verified vocal entries and energy peaks to align all tree captions, starburst peak (`25.00s`), winter lyrics, and natural choral ending.
-2. **Completed — Luxury Visual Restraint & Cinematography**
-   - Balanced tree to `220,000` crisp pure particles (zero solid cones/boxes/spheres).
-   - Tuned additive alphas, bloom threshold (`0.92`), exposure (`0.94`), and optical vignette for sharp non-blown-out frames.
-   - Refined clockwise crane camera rail with wider breathing close-ups, poised Technocrane winter drift, and symmetrical IMAX outro pull-back.
+   - Renamed soundtrack to `public/audio/carol.mp3`, trimmed 3.22s leading silence (`85.37s`), and centralized it in `src/scene/timeline.ts`.
+   - Verified vocal entries and energy peaks to align all tree captions, starburst peak (`21.78s`), predictive winter lyrics (`-0.20s` lead), and natural choral ending.
+2. **Completed — Luxury Sculpted Tree, Zero-Glow Responsive Lyrics & Cinema Extras**
+   - Rebuilt tree into `214,000` architecturally sculpted pure particles (13-tier scalloped harmonic evergreen, twin champagne ribbons, tier-edge fairy lights, 88 glossy glass baubles, mirror-frost base rings).
+   - Switched `16,000` serif lyrics to `NormalBlending` with automatic frustum & canvas fitting so nothing clips on any device.
+   - Added karaoke champagne spark sweep, expanding golden bell ripple rings, live champagne waveform horizon thread, and 70mm foreground bokeh snow parallax.
 3. **Optional Future Enhancements (Next Tier)**
    - **Device Quality Tiers**: Expose an internal automatic FPS monitor that gently scales DPR (`1.0–1.5`) on lower-end mobile GPUs without altering scene composition.
    - **Chapter Jump Tooltips**: Show the act name (`Gather`, `Ascend`, `Starburst`, `Winter Lyrics`, `Finale`) and timestamp preview on hover along `ProgressLine`.

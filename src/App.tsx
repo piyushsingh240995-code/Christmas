@@ -13,6 +13,7 @@ import {
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const flashOverlayRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<CarolAudioEngine | null>(null);
   const sceneRef = useRef<SceneController | null>(null);
 
@@ -40,6 +41,11 @@ export default function App() {
 
     controller.setManualCameraCallback((manual) => {
       setIsManualCamera(manual);
+    });
+    controller.setFlashCallback((intensity) => {
+      if (flashOverlayRef.current) {
+        flashOverlayRef.current.style.opacity = intensity.toFixed(3);
+      }
     });
 
     let fontCancelled = false;
@@ -198,6 +204,18 @@ export default function App() {
         }}
       />
 
+      {/* Subtle golden Insta-edit lens-kiss flash overlay driven at 60fps via ref */}
+      <div
+        ref={flashOverlayRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[6]"
+        style={{
+          opacity: 0,
+          background:
+            'radial-gradient(circle at 50% 44%, rgba(255,228,158,0.68) 0%, rgba(232,194,107,0.2) 48%, rgba(232,194,107,0) 78%)',
+        }}
+      />
+
       {/* Screen-reader live region for active floating lyric phrase */}
       <div className="sr-only" aria-live="polite">
         {activeLyricText ?? ''}
@@ -206,7 +224,7 @@ export default function App() {
       {/* Minimal Top Corner Title & post-finale Replay button */}
       {hasStarted && (
         <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-center justify-between px-6 py-5 sm:px-10">
-          <span className="font-display text-lg sm:text-xl font-semibold tracking-[0.03em] text-[#f5f2eb]/75 whitespace-nowrap shrink-0">
+          <span className="font-xmas text-lg sm:text-xl tracking-[0.02em] text-[#f5f2eb]/80 whitespace-nowrap shrink-0">
             Carol of the Bells
           </span>
 
@@ -228,8 +246,8 @@ export default function App() {
         <section className="fixed inset-0 z-30 flex flex-col items-center justify-center px-6 text-center pointer-events-none">
           <div className="pointer-events-auto flex flex-col items-center max-w-xl">
             <h1
-              className="font-display font-semibold text-[#f5f2eb] tracking-[0.015em] leading-[1.06]"
-              style={{ fontSize: 'clamp(2.85rem, 6vw, 4.75rem)', textWrap: 'balance' }}
+              className="font-script text-[#f5f2eb] tracking-[0.015em] leading-[1.08]"
+              style={{ fontSize: 'clamp(3.3rem, 7.2vw, 5.6rem)', textWrap: 'balance' }}
             >
               Carol of the Bells
             </h1>
@@ -248,13 +266,13 @@ export default function App() {
         </section>
       )}
 
-      {/* Quiet synced serif caption line during the tree act before 3D particle lyrics emerge */}
+      {/* Quiet synced festive Christmas caption line during the tree act before 3D particle lyrics emerge */}
       {hasStarted && currentTime < PHASE_LYRICS_START && activeLyricText && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed bottom-16 left-0 right-0 z-10 flex justify-center px-6 text-center"
         >
-          <p className="font-display italic text-xl sm:text-2xl tracking-[0.03em] text-[#f5f2eb]/75 transition-opacity duration-200">
+          <p className="font-xmas text-xl sm:text-2xl tracking-[0.03em] text-[#f5e7c2]/85 transition-opacity duration-300">
             {activeLyricText}
           </p>
         </div>

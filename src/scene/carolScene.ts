@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { AudioAnalysis } from '../audio/carolAudio';
 import {
   buildAllLyricTargets,
+  LYRIC_WORLD_WIDTH,
   LyricTargetSet,
   PARTICLE_COUNT,
 } from './lyricSampler';
@@ -19,6 +20,7 @@ import {
   STAR_BURST_DEBRIS_COUNT,
   STAR_POSITION_Y,
 } from './particleData';
+import { createWinterStory } from './winterStory';
 import {
   LYRIC_CUES,
   PHASE_LYRICS_START,
@@ -134,6 +136,7 @@ export interface SceneController {
   refreshLyrics: () => void;
   isUsingManualCamera: () => boolean;
   setManualCameraCallback: (cb: (manual: boolean) => void) => void;
+  setFlashCallback: (cb: (intensity: number) => void) => void;
   scheduleNextFrame: (cb: () => void) => void;
   cancelScheduledFrame: () => void;
   dispose: () => void;
@@ -199,7 +202,7 @@ export function createCarolScene(container: HTMLElement): SceneController {
   };
   controls.addEventListener('start', onControlsStart);
 
-  // ── 1. SKY DOME WITH LUMINOUS FINALE AURORA ──
+  // ── 1. SKY DOME WITH DYNAMIC INSTA-EDIT SCENE COLOR GRADING ──
   const skyGeo = new THREE.SphereGeometry(100, 32, 24);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -209,6 +212,9 @@ export function createCarolScene(container: HTMLElement): SceneController {
       uOutroMix: { value: 0 },
       uTime: { value: 0 },
       uBurstFlash: { value: 0 },
+      uZenithCol: { value: new THREE.Color(0.01, 0.02, 0.046) },
+      uHorizonCol: { value: new THREE.Color(0.046, 0.084, 0.148) },
+      uAuroraCol: { value: new THREE.Color(0.12, 0.24, 0.34) },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -222,27 +228,26 @@ export function createCarolScene(container: HTMLElement): SceneController {
       uniform float uOutroMix;
       uniform float uTime;
       uniform float uBurstFlash;
+      uniform vec3 uZenithCol;
+      uniform vec3 uHorizonCol;
+      uniform vec3 uAuroraCol;
       varying vec3 vDir;
       void main() {
         float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
         vec3 openCol = vec3(0.004, 0.005, 0.01);
-        vec3 zenith = vec3(0.01, 0.02, 0.046);
-        vec3 horizon = vec3(0.046, 0.084, 0.148);
-        vec3 winterSky = mix(horizon, zenith, smoothstep(0.45, 0.9, h));
+        vec3 winterSky = mix(uHorizonCol, uZenithCol, smoothstep(0.42, 0.9, h));
 
-        // Gentle sweeping winter aurora ribbon, blooming subtly warmer & gold-trimmed during the finale!
-        float band = sin(vDir.x * 4.2 + uTime * 0.18 + sin(vDir.z * 2.6)) * 0.5 + 0.5;
-        float ribbon = smoothstep(0.54, 0.72, h) * smoothstep(0.92, 0.7, h) * smoothstep(0.12, -0.35, vDir.z);
-        vec3 auroraBase = mix(vec3(0.09, 0.24, 0.36), vec3(0.18, 0.34, 0.44), band);
-        vec3 auroraGold = mix(vec3(0.18, 0.34, 0.46), vec3(0.48, 0.36, 0.18), band);
-        winterSky += mix(auroraBase, auroraGold, uOutroMix * 0.58) * band * ribbon * (0.34 + uOutroMix * 0.28);
+        // High drifting northern-lights aurora tinted to each scene's mood!
+        float band = sin(vDir.x * 4.2 + uTime * 0.22 + sin(vDir.z * 2.6)) * 0.5 + 0.5;
+        float ribbon = smoothstep(0.58, 0.78, h) * smoothstep(0.95, 0.76, h) * smoothstep(0.15, -0.35, vDir.z);
+        winterSky += uAuroraCol * band * ribbon * (0.34 + uOutroMix * 0.24);
 
-        // Warm golden horizon glow beneath "Merry Christmas"
-        float warmHorizon = smoothstep(0.68, 0.46, h) * smoothstep(0.28, 0.5, h) * uOutroMix;
-        winterSky += vec3(0.18, 0.12, 0.05) * warmHorizon * 0.42;
+        // Warm golden horizon kiss beneath "Merry Christmas"
+        float warmHorizon = smoothstep(0.62, 0.44, h) * smoothstep(0.28, 0.48, h) * uOutroMix;
+        winterSky += vec3(0.16, 0.11, 0.045) * warmHorizon * 0.4;
 
         vec3 col = mix(openCol, winterSky, uWinterMix);
-        col += vec3(0.28, 0.21, 0.11) * uBurstFlash * smoothstep(0.2, 0.85, h);
+        col += vec3(0.24, 0.18, 0.1) * uBurstFlash * smoothstep(0.2, 0.85, h);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -327,8 +332,9 @@ export function createCarolScene(container: HTMLElement): SceneController {
     geo.setAttribute('aKind', new THREE.BufferAttribute(data.kind, 1));
 
     const mat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
+      transparent: additive,
+      depthWrite: !additive,
+      depthTest: true,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: {
         uTime: { value: 0 },
@@ -435,7 +441,7 @@ export function createCarolScene(container: HTMLElement): SceneController {
 
             if (uBurstElapsed > 0.0) {
               float bMask = smoothstep(0.0, 0.05, uBurstElapsed);
-              vec3 origin = vec3(0.0, 12.25, 0.0);
+              vec3 origin = vec3(0.0, 11.75, 0.0);
               vec3 rel = pos - origin;
               float drag = 1.0 - exp(-uBurstElapsed * 1.5);
               vec3 burstPos = origin + rel * (1.0 - smoothstep(0.0, 0.8, uBurstElapsed) * 0.42)
@@ -460,13 +466,17 @@ export function createCarolScene(container: HTMLElement): SceneController {
             col = mix(gatherTint, col, smoothstep(0.06, 0.58, ease));
           }
 
-          float shimmerWave = 1.0 + 0.2 * sin(hNorm * 10.0 - uTime * 2.8) * (1.0 - uWinterMix);
+          float shimmerWave = 1.0 + 0.16 * sin(hNorm * 10.0 - uTime * 2.6) * (1.0 - uWinterMix);
           float garlandChase = 1.0;
           if (uIsAdditive > 0.5 && aKind > 0.5 && aKind < 1.5) {
-            float gPulse = max(0.0, sin(hNorm * 18.0 - uTime * 4.8 + aPhase * 0.5));
+            float gPulse = max(0.0, sin(hNorm * 16.0 - uTime * 4.4 + aPhase * 0.4));
             float gp2 = gPulse * gPulse;
-            garlandChase = 1.0 + 0.26 * (gp2 * gp2);
+            garlandChase = 1.0 + 0.3 * (gp2 * gp2);
           }
+          // Warm-white fairy lights shimmer softly & independently like real incandescent bulbs
+          float fairyBoost = (aKind > 2.5 && aKind < 3.5)
+            ? (1.15 + 0.22 * sin(uTime * 2.1 + aPhase * 6.0))
+            : 1.0;
 
           if (uBurstElapsed > 0.01 && uBurstElapsed < 1.5) {
             float dtB = (uBurstElapsed - 0.08) * 2.5;
@@ -474,21 +484,23 @@ export function createCarolScene(container: HTMLElement): SceneController {
             col = mix(col, vec3(1.0, 0.9, 0.68), flash * (0.3 + 0.26 * uIsAdditive));
           }
 
-          float twinkle = 0.87 + 0.13 * sin(uTime * (2.4 + fracP * 2.8) + aPhase * 3.0);
+          float twinkle = 0.86 + 0.14 * sin(uTime * (2.4 + fracP * 2.8) + aPhase * 3.0);
           float energyMod = uIsAdditive > 0.5
-            ? (0.68 + uBeatPulse * 0.2 + uTreble * 0.16 + uMid * 0.1 + uClimax * 0.24 + uOutroMix * 0.14) * garlandChase
-            : (0.86 + uBeatPulse * 0.08 + uClimax * 0.12) * shimmerWave;
-          float winterFade = uIsAdditive > 0.5 ? mix(1.0, 0.48 + uOutroMix * 0.16, uWinterMix) : mix(1.0, 0.82, uWinterMix);
+            ? (0.9 + uBeatPulse * 0.24 + uTreble * 0.16 + uMid * 0.1 + uClimax * 0.22) * garlandChase * fairyBoost
+            : (0.96 + uBeatPulse * 0.08 + uClimax * 0.12) * shimmerWave;
+          // Quiet background winter layers significantly while floating lyrics play so text owns 100% clarity!
+          float winterFade = uIsAdditive > 0.5 ? mix(1.0, 0.26 + uOutroMix * 0.14, uWinterMix) : mix(1.0, 0.38, uWinterMix);
 
           vColor = col * energyMod * twinkle * winterFade;
-          vAlpha = uBaseAlpha * (0.42 + 0.58 * ease) * twinkle;
+          vAlpha = uBaseAlpha * (0.44 + 0.56 * ease) * twinkle;
 
           float sz = aSize * uSizeScale * (1.0 + uIsAdditive * uBeatPulse * 0.12);
-          gl_PointSize = clamp(sz * uPixelRatio * (108.0 / max(3.0, -mv.z)), 1.0, uMaxPointPx);
+          gl_PointSize = clamp(sz * uPixelRatio * (112.0 / max(3.0, -mv.z)), 1.0, uMaxPointPx);
         }
       `,
       fragmentShader: `
         uniform float uIsAdditive;
+        uniform float uWinterMix;
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
@@ -498,11 +510,12 @@ export function createCarolScene(container: HTMLElement): SceneController {
           if (uIsAdditive > 0.5) {
             float k = 1.0 - d2 * 4.0;
             float k2 = k * k;
-            gl_FragColor = vec4(vColor, (k2 * k * 0.82 + k2 * 0.14) * vAlpha);
+            gl_FragColor = vec4(vColor, (k2 * k * 0.82 + k2 * 0.14) * vAlpha * (1.0 - uWinterMix));
           } else {
-            // Fast crisp spruce needle dot — zero exp/pow overhead on 178k points!
-            float edge = (1.0 - d2 * 3.85);
-            gl_FragColor = vec4(vColor, clamp(edge, 0.0, 1.0) * vAlpha);
+            // Opaque circular evergreen cutout — paired with depthWrite=true, ZERO 360° sorting glitch!
+            if (d2 > 0.22) discard;
+            float outFade = uWinterMix > 0.04 ? (1.0 - smoothstep(0.04, 0.96, uWinterMix)) : 1.0;
+            gl_FragColor = vec4(vColor, outFade);
           }
         }
       `,
@@ -514,13 +527,13 @@ export function createCarolScene(container: HTMLElement): SceneController {
     return { geo, mat, pts };
   };
 
-  // Layer 1: 178,000 razor-crisp velvety spruce needles + bark trunk + snow-frost halo
+  // Layer 1: 166,000 depth-sorted 360° symmetric 13-tier sculpted evergreen (ZERO angle glitch!)
   const needleData = buildNeedleLayerData();
-  const needleLayer = buildLayerPoints(needleData, false, 0.72, 0.88, 4.1);
+  const needleLayer = buildLayerPoints(needleData, false, 0.92, 1.0, 5.2);
 
-  // Layer 2: 34,000 refined gold garlands + 148 jewel-particle baubles + helices + embers
+  // Layer 2: 40,000 hero champagne ribbons + rhythmic warm fairy lights + 88 glossy glass baubles
   const ornamentData = buildOrnamentLayerData();
-  const ornamentLayer = buildLayerPoints(ornamentData, true, 0.68, 0.52, 5.0);
+  const ornamentLayer = buildLayerPoints(ornamentData, true, 0.78, 0.82, 5.6);
 
   // ── 4. PURE-PARTICLE BETHLEHEM CROWN STAR (8,000 glowing particles!) ──
   const starData = buildStarParticleData();
@@ -562,7 +575,7 @@ export function createCarolScene(container: HTMLElement): SceneController {
       varying float vAlpha;
 
       void main() {
-        vec3 origin = vec3(0.0, 12.25, 0.0);
+        vec3 origin = vec3(0.0, 11.75, 0.0);
         vec3 rel = position - origin;
 
         float rot = uTime * 0.55 + uClimax * 2.1;
@@ -785,6 +798,10 @@ export function createCarolScene(container: HTMLElement): SceneController {
   snowPoints.frustumCulled = false;
   scene.add(snowPoints);
 
+  // ── 6B. ANIMATED PURE-PARTICLE STORYBOOK WINTER WORLD (bells, carolers, snowman, village, moon & Santa sleigh) ──
+  const winterStory = createWinterStory(renderer.getPixelRatio());
+  scene.add(winterStory.root);
+
   // ── 7. FINALE ORBITING GOLDEN STARDUST HALO (makes the outro truly "nailed it"!) ──
   const haloPos = new Float32Array(OUTRO_HALO_COUNT * 3);
   const haloSeed = new Float32Array(OUTRO_HALO_COUNT * 3);
@@ -864,133 +881,166 @@ export function createCarolScene(container: HTMLElement): SceneController {
   outroHaloPoints.visible = false;
   scene.add(outroHaloPoints);
 
-  // ── 8. RAZOR-CRISP EAR-VERIFIED & ONSET-SNAPPED FLOATING SERIF LYRICS ──
+  // ── 8. PREMIUM DUAL-LAYER 3D LYRICS (True Apple-Keynote/Insta-Edit depth cross-dissolve — zero tangled streaks!) ──
+  const lyricGroup = new THREE.Group();
+  lyricGroup.position.set(0, 5.1, 0);
+  const computeStaticLyricScale = (aspect: number) => {
+    const canonDist = 23.2;
+    const visH = 2 * Math.tan(THREE.MathUtils.degToRad(44.5 * 0.5)) * canonDist;
+    const visW = visH * aspect;
+    return Math.min(1.0, Math.max(0.32, (visW * 0.86) / LYRIC_WORLD_WIDTH));
+  };
+  lyricGroup.scale.setScalar(computeStaticLyricScale(width / height));
+  scene.add(lyricGroup);
+
   let lyricTargets: LyricTargetSet[] = buildAllLyricTargets();
-  const initialFromPos = new Float32Array(lyricTargets[0].positions);
-  const initialFromCol = new Float32Array(lyricTargets[0].colors);
-  const initialToPos = new Float32Array(lyricTargets[0].positions);
-  const initialToCol = new Float32Array(lyricTargets[0].colors);
   const lyricPhase = new Float32Array(PARTICLE_COUNT);
   for (let i = 0; i < PARTICLE_COUNT; i++) lyricPhase[i] = Math.random() * Math.PI * 2;
 
-  const lyricGeo = new THREE.BufferGeometry();
-  const fromPosAttr = new THREE.BufferAttribute(initialFromPos, 3);
-  const toPosAttr = new THREE.BufferAttribute(initialToPos, 3);
-  const fromColAttr = new THREE.BufferAttribute(initialFromCol, 3);
-  const toColAttr = new THREE.BufferAttribute(initialToCol, 3);
+  const createLyricSlot = () => {
+    const geo = new THREE.BufferGeometry();
+    const posArr = new Float32Array(lyricTargets[0].positions);
+    const colArr = new Float32Array(lyricTargets[0].colors);
+    const posAttr = new THREE.BufferAttribute(posArr, 3);
+    const colAttr = new THREE.BufferAttribute(colArr, 3);
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('aColor', colAttr);
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(lyricPhase, 1));
 
-  lyricGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(initialToPos), 3));
-  lyricGeo.setAttribute('aFromPos', fromPosAttr);
-  lyricGeo.setAttribute('aToPos', toPosAttr);
-  lyricGeo.setAttribute('aFromCol', fromColAttr);
-  lyricGeo.setAttribute('aToCol', toColAttr);
-  lyricGeo.setAttribute('aPhase', new THREE.BufferAttribute(lyricPhase, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uAlpha: { value: 0 },
+        uReveal: { value: 1 },
+        uShiftY: { value: 0 },
+        uOutroMix: { value: 0 },
+        uTime: { value: 0 },
+        uBeatPulse: { value: 0 },
+        uPixelRatio: { value: renderer.getPixelRatio() },
+      },
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute float aPhase;
 
-  const lyricMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uMorph: { value: 0 },
-      uVisibility: { value: 0 },
-      uOutroMix: { value: 0 },
-      uTime: { value: 0 },
-      uBeatPulse: { value: 0 },
-      uTreble: { value: 0 },
-      uPixelRatio: { value: renderer.getPixelRatio() },
-    },
-    vertexShader: `
-      attribute vec3 aFromPos;
-      attribute vec3 aToPos;
-      attribute vec3 aFromCol;
-      attribute vec3 aToCol;
-      attribute float aPhase;
+        uniform float uAlpha;
+        uniform float uReveal;
+        uniform float uShiftY;
+        uniform float uOutroMix;
+        uniform float uTime;
+        uniform float uBeatPulse;
+        uniform float uPixelRatio;
 
-      uniform float uMorph;
-      uniform float uVisibility;
-      uniform float uOutroMix;
-      uniform float uTime;
-      uniform float uBeatPulse;
-      uniform float uTreble;
-      uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vAlpha;
 
-      varying vec3 vColor;
-      varying float vAlpha;
+        void main() {
+          vec3 p = position;
+          p.y += uShiftY + sin(uTime * 1.05 + p.x * 0.16) * (0.028 - uOutroMix * 0.012);
 
-      void main() {
-        float sweep = clamp(aToPos.x / 22.4 + 0.5, 0.0, 1.0);
-        float m = smoothstep(sweep * 0.14, sweep * 0.14 + 0.62, uMorph);
-        float ease = m * m * (3.0 - 2.0 * m);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
 
-        vec3 p = mix(aFromPos, aToPos, ease);
-        float midArc = sin(ease * 3.14159);
-        p.x += sin(aPhase * 3.0 + uTime * 1.6) * midArc * 0.65;
-        p.y += cos(aPhase * 2.2 + uTime * 1.3) * midArc * 0.48;
-        p.z += sin(aPhase * 1.6 + p.x * 0.35) * midArc * 0.95;
+          // Feathered left-to-right silk-ink calligraphic wipe — ZERO overlapping word clutter!
+          float xNorm = clamp((position.x + 10.0) / 20.0, 0.0, 1.0);
+          float wipe = smoothstep(xNorm - 0.24, xNorm + 0.06, uReveal);
 
-        p.y += sin(uTime * 1.15 + p.x * 0.2) * (0.055 - uOutroMix * 0.02);
-        float beatScale = 1.0 + uBeatPulse * 0.022 * (1.0 - midArc);
-        p.x *= beatScale;
-        p.y = 4.9 + (p.y - 4.9) * beatScale;
+          float twinkle = 0.95 + 0.05 * sin(uTime * 2.0 + aPhase * 2.2);
+          vColor = aColor * (0.94 + uBeatPulse * 0.05 + uOutroMix * 0.05) * twinkle;
+          gl_PointSize = clamp((1.62 + uOutroMix * 0.12) * uPixelRatio * (112.0 / max(3.5, -mv.z)), 1.35, 4.7);
+          vAlpha = uAlpha * wipe * twinkle;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.005) discard;
+          vec2 c = gl_PointCoord - vec2(0.5);
+          float d2 = dot(c, c);
+          if (d2 > 0.25) discard;
+          float edge = smoothstep(0.25, 0.04, d2);
+          gl_FragColor = vec4(vColor, edge * vAlpha);
+        }
+      `,
+    });
 
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.visible = false;
+    lyricGroup.add(pts);
+    return { geo, mat, pts, posAttr, colAttr };
+  };
 
-        float twinkle = 0.9 + 0.1 * sin(uTime * 3.0 + aPhase * 3.0);
-        vec3 col = mix(aFromCol, aToCol, ease);
-        vColor = col * (0.62 + uBeatPulse * 0.14 + uTreble * 0.08 + uOutroMix * 0.09) * twinkle;
+  // Helper: map every lyric cue to one of 5 cinematic Insta-edit scenes!
+  const getSceneIdForCue = (text: string, isFinale: boolean): number => {
+    if (isFinale) return 4; // Golden Finale Hearth (full winter wonderland!)
+    if (/bell|ding|ring|pound|raising|sound|tone/i.test(text)) return 0; // Bell Tower Courtyard
+    if (/sing|carol|song|young|bold/i.test(text)) return 1; // Moonlit Choir Meadow
+    if (/christmas|care|merry, merry/i.test(text)) return 2; // Santa's Sky Flight
+    if (/home|everywhere|air|tale|hill|send|cheer/i.test(text)) return 3; // Cozy Snow Valley Village
+    return 1;
+  };
 
-        gl_PointSize = clamp((1.22 + uBeatPulse * 0.16 + uOutroMix * 0.1) * uPixelRatio * (108.0 / max(3.2, -mv.z)), 1.1, 4.6);
-        vAlpha = uVisibility * (0.56 - midArc * 0.1 + uOutroMix * 0.08) * twinkle;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vColor;
-      varying float vAlpha;
-      void main() {
-        if (vAlpha <= 0.005) discard;
-        vec2 c = gl_PointCoord - vec2(0.5);
-        float d2 = dot(c, c);
-        if (d2 > 0.25) discard;
-        float k = 1.0 - d2 * 4.0;
-        float k2 = k * k;
-        gl_FragColor = vec4(vColor, (k2 * k * 0.88 + k2 * 0.14) * vAlpha);
-      }
-    `,
-  });
-  const lyricPoints = new THREE.Points(lyricGeo, lyricMat);
-  lyricPoints.frustumCulled = false;
-  scene.add(lyricPoints);
+  // Distinct cinema color grades for each of the 5 scenes
+  const SCENE_PALETTES = [
+    // 0: Bell Tower — warm obsidian bronze & amber gold
+    { z: new THREE.Color(0.022, 0.015, 0.014), h: new THREE.Color(0.095, 0.06, 0.026), a: new THREE.Color(0.36, 0.24, 0.09) },
+    // 1: Choir Meadow — royal midnight sapphire & silver frost
+    { z: new THREE.Color(0.008, 0.016, 0.05), h: new THREE.Color(0.036, 0.068, 0.145), a: new THREE.Color(0.14, 0.24, 0.42) },
+    // 2: Santa's Sky Flight — deep indigo with aurora emerald-gold
+    { z: new THREE.Color(0.009, 0.01, 0.042), h: new THREE.Color(0.042, 0.048, 0.13), a: new THREE.Color(0.14, 0.34, 0.28) },
+    // 3: Snow Village — peaceful alpine teal-slate twilight
+    { z: new THREE.Color(0.008, 0.022, 0.038), h: new THREE.Color(0.034, 0.095, 0.13), a: new THREE.Color(0.12, 0.28, 0.32) },
+    // 4: Golden Finale — luminous midnight & champagne gold
+    { z: new THREE.Color(0.014, 0.018, 0.042), h: new THREE.Color(0.075, 0.062, 0.068), a: new THREE.Color(0.34, 0.26, 0.14) },
+  ];
 
+  const lyricSlots = [createLyricSlot(), createLyricSlot()];
+  let activeSlot = 0;
+  let prevSlot = 1;
   let activeLyricIdx = -1;
-  const applyLyricCue = (idx: number, instant = false) => {
+  let activeSceneId = 0;
+  let cueChangedAt = -10;
+  let sceneChangedAt = -10;
+  let flashCb: ((intensity: number) => void) | null = null;
+  let editFlash = 0;
+
+  const setSlotData = (slotIdx: number, cueIdx: number) => {
+    const slot = lyricSlots[slotIdx];
+    (slot.posAttr.array as Float32Array).set(lyricTargets[cueIdx].positions);
+    (slot.colAttr.array as Float32Array).set(lyricTargets[cueIdx].colors);
+    slot.posAttr.needsUpdate = true;
+    slot.colAttr.needsUpdate = true;
+  };
+
+  const triggerLyricCue = (idx: number, songTime: number, instant = false) => {
     if (idx < 0 || idx >= lyricTargets.length || idx === activeLyricIdx) return;
-    if (activeLyricIdx >= 0 && !instant) {
-      (fromPosAttr.array as Float32Array).set(lyricTargets[activeLyricIdx].positions);
-      (fromColAttr.array as Float32Array).set(lyricTargets[activeLyricIdx].colors);
-    } else if (instant) {
-      (fromPosAttr.array as Float32Array).set(lyricTargets[idx].positions);
-      (fromColAttr.array as Float32Array).set(lyricTargets[idx].colors);
+    const cue = LYRIC_CUES[idx];
+    const nextScene = getSceneIdForCue(cue.text, Boolean(cue.subtext));
+    if (instant) {
+      activeSlot = 0;
+      prevSlot = 1;
+      setSlotData(activeSlot, idx);
+      lyricSlots[prevSlot].pts.visible = false;
+      lyricSlots[prevSlot].mat.uniforms.uAlpha.value = 0;
+      cueChangedAt = songTime - 10;
+      activeSceneId = nextScene;
+      sceneChangedAt = songTime - 10;
     } else {
-      const len = fromPosAttr.count;
-      const fp = fromPosAttr.array as Float32Array;
-      const fc = fromColAttr.array as Float32Array;
-      for (let i = 0; i < len; i++) {
-        const i3 = i * 3;
-        fp[i3] = ornamentData.winterPos[(i % 18000) * 3];
-        fp[i3 + 1] = ornamentData.winterPos[(i % 18000) * 3 + 1];
-        fp[i3 + 2] = ornamentData.winterPos[(i % 18000) * 3 + 2];
-        fc[i3] = ornamentData.winterColor[(i % 18000) * 3];
-        fc[i3 + 1] = ornamentData.winterColor[(i % 18000) * 3 + 1];
-        fc[i3 + 2] = ornamentData.winterColor[(i % 18000) * 3 + 2];
+      prevSlot = activeSlot;
+      activeSlot = 1 - activeSlot;
+      setSlotData(activeSlot, idx);
+      cueChangedAt = songTime;
+      if (nextScene !== activeSceneId) {
+        activeSceneId = nextScene;
+        sceneChangedAt = songTime;
+        // Tasteful golden Insta-edit lens-kiss flash right on every scene cut!
+        editFlash = Math.max(editFlash, cue.subtext ? 0.22 : 0.14);
       }
     }
-    (toPosAttr.array as Float32Array).set(lyricTargets[idx].positions);
-    (toColAttr.array as Float32Array).set(lyricTargets[idx].colors);
-    fromPosAttr.needsUpdate = true;
-    toPosAttr.needsUpdate = true;
-    fromColAttr.needsUpdate = true;
-    toColAttr.needsUpdate = true;
     activeLyricIdx = idx;
   };
 
@@ -999,7 +1049,7 @@ export function createCarolScene(container: HTMLElement): SceneController {
     if (activeLyricIdx >= 0) {
       const saved = activeLyricIdx;
       activeLyricIdx = -1;
-      applyLyricCue(saved, true);
+      triggerLyricCue(saved, 0, true);
     }
   };
 
@@ -1052,10 +1102,10 @@ export function createCarolScene(container: HTMLElement): SceneController {
     if (disposed) return;
     const safeDt = Math.min(0.08, Math.max(0.001, dt));
 
-    const gatherProgress = smoothstep(0.15, 5.9, songTime);
+    const gatherProgress = smoothstep(0.0, 3.5, songTime);
     const burstElapsed = songTime >= PHASE_STARBURST_TIME ? songTime - PHASE_STARBURST_TIME : 0;
-    const winterMix = smoothstep(PHASE_WINTER_START, PHASE_LYRICS_START + 0.9, songTime);
-    const outroMix = smoothstep(PHASE_OUTRO_SWELL, PHASE_OUTRO_START + 2.6, songTime);
+    const winterMix = smoothstep(PHASE_WINTER_START, PHASE_LYRICS_START + 0.75, songTime);
+    const outroMix = smoothstep(PHASE_OUTRO_SWELL, PHASE_OUTRO_START + 2.4, songTime);
     const climaxLock =
       smoothstep(PHASE_STAR_LOCK_START, PHASE_STARBURST_TIME, songTime) *
       (1 - smoothstep(PHASE_STARBURST_TIME, PHASE_STARBURST_TIME + 0.4, songTime));
@@ -1066,9 +1116,9 @@ export function createCarolScene(container: HTMLElement): SceneController {
 
     if (scene.fog instanceof THREE.FogExp2 && scene.background instanceof THREE.Color) {
       scene.fog.color.setRGB(
-        0.007 + winterMix * 0.02 + outroMix * 0.008,
-        0.01 + winterMix * 0.036 + outroMix * 0.006,
-        0.018 + winterMix * 0.064 + outroMix * 0.004
+        0.006 + winterMix * 0.012 + outroMix * 0.006,
+        0.009 + winterMix * 0.02 + outroMix * 0.005,
+        0.016 + winterMix * 0.038 + outroMix * 0.004
       );
       scene.background.copy(scene.fog.color);
     }
@@ -1078,27 +1128,40 @@ export function createCarolScene(container: HTMLElement): SceneController {
     skyMat.uniforms.uTime.value = elapsed;
     skyMat.uniforms.uBurstFlash.value = burstFlash;
 
-    groundMat.uniforms.uWinterMix.value = winterMix;
+    groundMat.uniforms.uWinterMix.value = winterMix * 0.65;
     groundMat.uniforms.uOutroMix.value = outroMix;
     groundMat.uniforms.uTime.value = elapsed;
     groundMat.uniforms.uBeatPulse.value = analysis.beatPulse;
 
-    [needleLayer, ornamentLayer].forEach((layer) => {
-      const u = layer.mat.uniforms;
-      u.uTime.value = elapsed;
-      u.uGather.value = gatherProgress;
-      u.uBurstElapsed.value = burstElapsed;
-      u.uWinterMix.value = winterMix;
-      u.uOutroMix.value = outroMix;
-      u.uBass.value = analysis.bass;
-      u.uMid.value = analysis.mid;
-      u.uTreble.value = analysis.treble;
-      u.uBeatPulse.value = analysis.beatPulse;
-      u.uPeak.value = analysis.waveformPeak;
-      u.uClimax.value = climaxLock;
-    });
+    // Keep tree solid opaque depthWrite during tree act (ZERO 360° sorting glitch!), hide completely behind lyrics!
+    const showTreeLayers = winterMix < 0.99;
+    needleLayer.pts.visible = showTreeLayers;
+    ornamentLayer.pts.visible = showTreeLayers;
+    const wantDepthWrite = winterMix < 0.04;
+    if (needleLayer.mat.depthWrite !== wantDepthWrite) {
+      needleLayer.mat.depthWrite = wantDepthWrite;
+      needleLayer.mat.transparent = !wantDepthWrite;
+      needleLayer.mat.needsUpdate = true;
+    }
 
-    const starAppear = smoothstep(4.2, 7.2, songTime);
+    if (showTreeLayers) {
+      [needleLayer, ornamentLayer].forEach((layer) => {
+        const u = layer.mat.uniforms;
+        u.uTime.value = elapsed;
+        u.uGather.value = gatherProgress;
+        u.uBurstElapsed.value = burstElapsed;
+        u.uWinterMix.value = winterMix;
+        u.uOutroMix.value = outroMix;
+        u.uBass.value = analysis.bass;
+        u.uMid.value = analysis.mid;
+        u.uTreble.value = analysis.treble;
+        u.uBeatPulse.value = analysis.beatPulse;
+        u.uPeak.value = analysis.waveformPeak;
+        u.uClimax.value = climaxLock;
+      });
+    }
+
+    const starAppear = smoothstep(2.4, 4.4, songTime);
     starMat.uniforms.uTime.value = elapsed;
     starMat.uniforms.uAppear.value = starAppear;
     starMat.uniforms.uBurstElapsed.value = songTime >= PHASE_STARBURST_TIME ? burstElapsed : 0;
@@ -1108,15 +1171,15 @@ export function createCarolScene(container: HTMLElement): SceneController {
     const starAlive = 1 - smoothstep(PHASE_STARBURST_TIME, PHASE_STARBURST_TIME + 0.14, songTime);
     starFlare.visible = starAppear * starAlive > 0.01;
     if (starFlare.visible) {
-      starFlare.scale.setScalar(1.85 + analysis.beatPulse * 0.4 + climaxLock * 1.4);
-      flareMat.opacity = Math.min(0.32, starAppear * (0.12 + climaxLock * 0.16));
+      starFlare.scale.setScalar(1.95 + analysis.beatPulse * 0.4 + climaxLock * 1.45);
+      flareMat.opacity = Math.min(0.36, starAppear * (0.14 + climaxLock * 0.18));
     }
 
     debrisMat.uniforms.uBurstElapsed.value = songTime >= PHASE_STARBURST_TIME ? burstElapsed : -1;
     debrisMat.uniforms.uTime.value = elapsed;
 
     snowMat.uniforms.uTime.value = elapsed;
-    snowMat.uniforms.uWinterMix.value = winterMix;
+    snowMat.uniforms.uWinterMix.value = winterMix * 0.65;
     snowMat.uniforms.uOutroMix.value = outroMix;
     snowMat.uniforms.uBass.value = analysis.bass;
 
@@ -1124,6 +1187,7 @@ export function createCarolScene(container: HTMLElement): SceneController {
     if (outroHaloPoints.visible) {
       haloMat.uniforms.uTime.value = elapsed;
       haloMat.uniforms.uOutroMix.value = outroMix;
+      outroHaloPoints.scale.setScalar(0.55 + 0.45 * computeStaticLyricScale(camera.aspect));
     }
 
     if (songTime >= PHASE_STARBURST_TIME && burstElapsed < 2.0) {
@@ -1136,32 +1200,86 @@ export function createCarolScene(container: HTMLElement): SceneController {
       shockRing.visible = false;
     }
 
-    const lyricVis = smoothstep(PHASE_LYRICS_START - 0.28, PHASE_LYRICS_START + 0.18, songTime);
-    lyricPoints.visible = lyricVis > 0.01;
-    lyricMat.uniforms.uVisibility.value = lyricVis;
-    lyricMat.uniforms.uOutroMix.value = outroMix;
-    lyricMat.uniforms.uTime.value = elapsed;
-    lyricMat.uniforms.uBeatPulse.value = analysis.beatPulse;
-    lyricMat.uniforms.uTreble.value = analysis.treble;
+    const lyricVis = smoothstep(PHASE_LYRICS_START - 0.22, PHASE_LYRICS_START + 0.18, songTime);
+    lyricGroup.visible = lyricVis > 0.01;
 
-    if (songTime >= PHASE_LYRICS_START - 0.15) {
+    // Smoothly color-grade the sky dome to match the active Insta-edit scene mood!
+    const targetPal = SCENE_PALETTES[activeSceneId];
+    const palLerp = Math.min(1, safeDt * 2.6);
+    skyMat.uniforms.uZenithCol.value.lerp(targetPal.z, palLerp);
+    skyMat.uniforms.uHorizonCol.value.lerp(targetPal.h, palLerp);
+    skyMat.uniforms.uAuroraCol.value.lerp(targetPal.a, palLerp);
+
+    let currentLyricText = '';
+    if (songTime >= PHASE_LYRICS_START - 0.12) {
       let cueIdx = 0;
       for (let i = 0; i < LYRIC_CUES.length; i++) {
         if (songTime >= LYRIC_CUES[i].start) cueIdx = i;
       }
       const cue = LYRIC_CUES[cueIdx];
-      if (cueIdx !== activeLyricIdx) applyLyricCue(cueIdx, false);
-      const morphDur = cue.subtext
-        ? 1.95
-        : Math.min(0.4, Math.max(0.24, (cue.end - cue.start) * 0.3));
-      lyricMat.uniforms.uMorph.value = Math.max(0, Math.min(1, (songTime - cue.start) / morphDur));
+      currentLyricText = cue.text;
+      if (cueIdx !== activeLyricIdx) {
+        triggerLyricCue(cueIdx, songTime, activeLyricIdx < 0 && Math.abs(songTime - cue.start) > 1.0);
+      }
+
+      const transAge = Math.max(0, songTime - cueChangedAt);
+      const isFinaleCue = Boolean(cue.subtext);
+
+      // Outgoing line dissolves smoothly first with cosine falloff (0.24s normal, ZERO muddy pile-up!)
+      const outDur = isFinaleCue ? 0.55 : 0.24;
+      const pOut = Math.min(1, transAge / outDur);
+      const outAlpha = lyricVis * Math.pow(Math.cos(pOut * Math.PI * 0.5), 2);
+      const sOut = lyricSlots[prevSlot];
+      sOut.pts.visible = outAlpha > 0.008;
+      if (sOut.pts.visible) {
+        sOut.mat.uniforms.uAlpha.value = outAlpha;
+        sOut.mat.uniforms.uReveal.value = 1.25;
+        sOut.mat.uniforms.uShiftY.value = pOut * 0.16;
+        sOut.mat.uniforms.uOutroMix.value = outroMix;
+        sOut.mat.uniforms.uTime.value = elapsed;
+        sOut.mat.uniforms.uBeatPulse.value = analysis.beatPulse;
+      }
+
+      // Incoming line glides in effortlessly with a feathered left-to-right silk wipe (ZERO rubber-band or pop!)
+      const inDelay = isFinaleCue ? 0.18 : 0.08;
+      const inDur = isFinaleCue ? 1.35 : 0.42;
+      const pIn = Math.max(0, Math.min(1, (transAge - inDelay) / inDur));
+      const easeIn = pIn * pIn * (3 - 2 * pIn);
+      const sIn = lyricSlots[activeSlot];
+      sIn.pts.visible = pIn > 0.001;
+      if (sIn.pts.visible) {
+        sIn.mat.uniforms.uAlpha.value = lyricVis * easeIn;
+        sIn.mat.uniforms.uReveal.value = -0.18 + easeIn * 1.48;
+        sIn.mat.uniforms.uShiftY.value = (1 - easeIn) * -0.12;
+        sIn.mat.uniforms.uOutroMix.value = outroMix;
+        sIn.mat.uniforms.uTime.value = elapsed;
+        sIn.mat.uniforms.uBeatPulse.value = analysis.beatPulse;
+      }
     } else {
       activeLyricIdx = -1;
-      lyricMat.uniforms.uMorph.value = 0;
+      lyricSlots.forEach((s) => {
+        s.pts.visible = false;
+        s.mat.uniforms.uAlpha.value = 0;
+      });
     }
 
+    // Smooth decay on tasteful golden Insta-edit lens-kiss flash
+    editFlash = Math.max(0, editFlash - safeDt * 0.8);
+    flashCb?.(Math.min(0.24, editFlash + burstFlash * 0.22));
+
+    // Drive animated storybook winter characters & activities across all 5 lyric scenes!
+    winterStory.update(
+      songTime,
+      elapsed,
+      winterMix,
+      outroMix,
+      analysis.beatPulse,
+      currentLyricText,
+      activeSceneId
+    );
+
     if (bloomPass) {
-      bloomPass.strength = 0.085 + climaxLock * 0.09 + burstFlash * 0.16 + outroMix * 0.03;
+      bloomPass.strength = 0.08 + climaxLock * 0.09 + burstFlash * 0.14 + outroMix * 0.02;
     }
 
     // ── MASTER-DP 70mm CLOCKWISE CAMERA CHOREOGRAPHY ──
@@ -1173,6 +1291,12 @@ export function createCarolScene(container: HTMLElement): SceneController {
         const u = Math.max(0, Math.min(1, songTime / PHASE_STARBURST_TIME));
         TREE_CAMERA_CURVE.getPointAt(u, _camPos);
         TREE_LOOK_CURVE.getPointAt(u, _camLook);
+        // Gentle pull-back on portrait phones so the sculpted evergreen silhouette breathes cleanly edge-to-edge
+        if (camera.aspect < 0.95) {
+          const portraitMul = Math.min(1.55, 0.95 / Math.max(0.45, camera.aspect));
+          _camPos.x *= portraitMul;
+          _camPos.z *= portraitMul;
+        }
         // Almost imperceptible motorized banking (<= 0.011 rad) — pure cinema steadiness!
         roll = Math.sin(u * Math.PI * 2.0) * 0.01 * (1 - climaxLock);
         // Classic anamorphic compression into the crown climax (46° -> 38°)
@@ -1190,30 +1314,53 @@ export function createCarolScene(container: HTMLElement): SceneController {
         _camLook.set(0, THREE.MathUtils.lerp(STAR_POSITION_Y, 4.88, outP), -0.4 * outP);
         targetFov = 46 + burstFlash * 5.8;
       } else if (songTime < PHASE_OUTRO_START) {
-        // Aristocratic ultra-slow Technocrane pendulum honoring every engraved serif lyric
+        // 5 DISTINCT INSTA-EDIT CAMERA SCENES — smooth whip-glide cuts as every lyric chapter changes!
         const wt = songTime - PHASE_LYRICS_START;
-        const swell2 =
-          smoothstep(58.5, 62.5, songTime) * (1 - smoothstep(70.5, 76.0, songTime));
-        _camPos.set(
-          Math.sin(wt * 0.14) * 1.65,
-          4.88 + Math.sin(wt * 0.24) * 0.22,
-          23.2 - swell2 * 2.1 + Math.cos(wt * 0.1) * 0.65
-        );
-        _camLook.set(0, 4.88, -0.45);
-        targetFov = 44.5 - swell2 * 1.8;
+        const cutAge = Math.max(0, songTime - sceneChangedAt);
+        const cutPunch = Math.exp(-cutAge * 5.0) * 1.15;
+        if (activeSceneId === 0) {
+          // Scene 0: Bell Tower Courtyard — dramatic low upward tilt framing swinging golden bells
+          _camPos.set(-2.2 + Math.sin(wt * 0.32) * 0.9, 2.75 + Math.sin(wt * 0.4) * 0.2, 19.6 - cutPunch);
+          _camLook.set(0, 5.25, -0.8);
+          targetFov = 42.5 - analysis.beatPulse * 1.4;
+          roll = -0.012 + Math.sin(wt * 0.5) * 0.008;
+        } else if (activeSceneId === 1) {
+          // Scene 1: Moonlit Choir Meadow — intimate eye-level glide showcasing singing carolers & lanterns
+          _camPos.set(2.35 + Math.cos(wt * 0.28) * 0.85, 4.15 + Math.sin(wt * 0.36) * 0.18, 21.0 - cutPunch);
+          _camLook.set(0, 4.65, -0.5);
+          targetFov = 43.5;
+          roll = 0.008;
+        } else if (activeSceneId === 2) {
+          // Scene 2: Santa's Midnight Sky Flight — sweeping upward sky pan tracking sleigh & aurora!
+          _camPos.set(-1.4 + Math.sin(wt * 0.24) * 1.4, 5.9 + Math.cos(wt * 0.3) * 0.25, 22.8 - cutPunch);
+          _camLook.set(0, 5.4, -1.2);
+          targetFov = 47.0 - analysis.beatPulse * 1.2;
+          roll = Math.sin(wt * 0.25) * 0.011;
+        } else {
+          // Scene 3: Cozy Snow Valley Village — elevated wide alpine crane revealing all glowing cottages!
+          _camPos.set(2.9 + Math.sin(wt * 0.2) * 1.25, 7.1 + Math.sin(wt * 0.22) * 0.22, 25.4 - cutPunch);
+          _camLook.set(0, 4.45, -1.4);
+          targetFov = 48.5;
+          roll = -0.006;
+        }
       } else {
-        // Dead-center IMAX finale pull-back into serene stillness
+        // Scene 4: Golden Finale Hearth — dead-center IMAX wide shot uniting the entire winter world
         const ot = smoothstep(PHASE_OUTRO_START, TOTAL_DURATION, songTime);
         _camPos.set(
-          Math.sin(ot * 0.6) * 0.42,
-          THREE.MathUtils.lerp(4.88, 5.05, ot),
-          THREE.MathUtils.lerp(22.0, 25.0, ot)
+          Math.sin(ot * 0.5) * 0.35,
+          THREE.MathUtils.lerp(4.95, 5.1, ot),
+          THREE.MathUtils.lerp(22.8, 25.2, ot)
         );
-        _camLook.set(0, 4.9, -0.4);
-        targetFov = THREE.MathUtils.lerp(44.0, 46.0, ot);
+        _camLook.set(0, 4.9, -0.5);
+        targetFov = THREE.MathUtils.lerp(44.5, 46.0, ot);
       }
 
-      const dampK = songTime < PHASE_STARBURST_TIME + 0.3 ? 3.4 : 2.4;
+      const dampK =
+        songTime < PHASE_STARBURST_TIME + 0.3
+          ? 3.4
+          : Math.max(0, songTime - sceneChangedAt) < 0.7
+          ? 3.8
+          : 2.2;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _camPos.x, dampK, safeDt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _camPos.y, dampK, safeDt);
       camera.position.z = THREE.MathUtils.damp(camera.position.z, _camPos.z, dampK, safeDt);
@@ -1251,8 +1398,12 @@ export function createCarolScene(container: HTMLElement): SceneController {
     starMat.uniforms.uPixelRatio.value = pr;
     debrisMat.uniforms.uPixelRatio.value = pr;
     snowMat.uniforms.uPixelRatio.value = pr;
+    winterStory.setPixelRatio(pr);
     haloMat.uniforms.uPixelRatio.value = pr;
-    lyricMat.uniforms.uPixelRatio.value = pr;
+    lyricSlots.forEach((s) => {
+      s.mat.uniforms.uPixelRatio.value = pr;
+    });
+    lyricGroup.scale.setScalar(computeStaticLyricScale(camera.aspect));
     if (composer) composer.setSize(rw, rh);
     if (bloomPass) bloomPass.resolution.set(Math.floor(rw * 0.5), Math.floor(rh * 0.5));
   };
@@ -1286,10 +1437,13 @@ export function createCarolScene(container: HTMLElement): SceneController {
     debrisMat.dispose();
     snowGeo.dispose();
     snowMat.dispose();
+    winterStory.dispose();
     haloGeo.dispose();
     haloMat.dispose();
-    lyricGeo.dispose();
-    lyricMat.dispose();
+    lyricSlots.forEach((s) => {
+      s.geo.dispose();
+      s.mat.dispose();
+    });
     if (composer) composer.dispose();
     renderer.dispose();
     if (renderer.domElement.parentNode === container) {
@@ -1305,6 +1459,9 @@ export function createCarolScene(container: HTMLElement): SceneController {
     isUsingManualCamera: () => manualCamera,
     setManualCameraCallback: (cb) => {
       manualCb = cb;
+    },
+    setFlashCallback: (cb) => {
+      flashCb = cb;
     },
     scheduleNextFrame,
     cancelScheduledFrame,
