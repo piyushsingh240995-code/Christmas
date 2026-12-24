@@ -268,13 +268,14 @@ export function buildOrnamentLayerData(): ParticleLayerData {
   const phase = new Float32Array(ORNAMENT_COUNT);
   const kind = new Float32Array(ORNAMENT_COUNT);
 
-  // Organic varied luxury jewel palette (champagne gold, antique brass, Cartier ruby, warm emerald glass, pearl ivory)
+  // Refined luxury jewel palette: champagne gold, Cartier ruby, warm pearl, sapphire blue, emerald glass & delicate rose-gold
   const baublePalette: [number, number, number][] = [
     [0.98, 0.78, 0.3],  // champagne burnished gold
-    [0.94, 0.16, 0.2],  // satin Cartier ruby
+    [0.92, 0.16, 0.22], // satin Cartier ruby
     [0.96, 0.88, 0.68], // warm antique pearl
-    [0.96, 0.68, 0.26], // honey brass gold
+    [0.2, 0.42, 0.9],   // royal sapphire glass
     [0.18, 0.68, 0.46], // jewel emerald glass
+    [0.92, 0.56, 0.62], // delicate rose-gold
   ];
   const baubleAnchors: { x: number; y: number; z: number; r: number; col: [number, number, number] }[] = [];
   const goldenAngle = 2.399963229728653;
@@ -372,10 +373,29 @@ export function buildOrnamentLayerData(): ParticleLayerData {
       targetPos[i3 + 1] = TREE_BASE_Y + 0.56 + h * (TREE_HEIGHT - 0.58) + (rand() - 0.5) * 0.08;
       targetPos[i3 + 2] = Math.sin(theta) * r;
       const warmth = rand();
-      color[i3] = 1.0;
-      color[i3 + 1] = 0.8 + warmth * 0.16;
-      color[i3 + 2] = 0.42 + warmth * 0.3;
-      size[i] = isInner ? 1.55 + rand() * 0.7 : 1.3 + rand() * 0.55;
+      const tintRoll = rand();
+      if (!isInner && tintRoll < 0.08) {
+        // Subtle ruby-crimson fairy bulb
+        color[i3] = 0.98;
+        color[i3 + 1] = 0.28 + warmth * 0.12;
+        color[i3 + 2] = 0.3 + warmth * 0.1;
+      } else if (!isInner && tintRoll < 0.15) {
+        // Subtle ice-sapphire fairy bulb
+        color[i3] = 0.42 + warmth * 0.16;
+        color[i3 + 1] = 0.66 + warmth * 0.14;
+        color[i3 + 2] = 1.0;
+      } else if (!isInner && tintRoll < 0.21) {
+        // Subtle emerald-mint fairy bulb
+        color[i3] = 0.36;
+        color[i3 + 1] = 0.9 + warmth * 0.08;
+        color[i3 + 2] = 0.6 + warmth * 0.14;
+      } else {
+        // Classic warm tungsten champagne glow
+        color[i3] = 1.0;
+        color[i3 + 1] = 0.8 + warmth * 0.16;
+        color[i3 + 2] = 0.42 + warmth * 0.3;
+      }
+      size[i] = isInner ? 1.55 + rand() * 0.7 : 1.28 + rand() * 0.55;
     } else if (i < baubleEnd) {
       // 96 satin jewel spheres with symmetric glossy upper-dome glint (consistent from all 360°!)
       kind[i] = 2;

@@ -15,6 +15,8 @@ export interface AudioAnalysis {
   treble: number;
   energy: number;
   beatPulse: number;
+  kickPulse: number;
+  vocalCrescendo: number;
   waveformPeak: number;
   climaxEnergy: number;
 }
@@ -26,6 +28,7 @@ export class CarolAudioEngine {
   private analyser: AnalyserNode | null = null;
   private trackGain: GainNode | null = null;
   private masterGain: GainNode | null = null;
+  private exportDest: MediaStreamAudioDestinationNode | null = null;
 
   private isPlaying = false;
   private isMuted = false;
@@ -47,10 +50,15 @@ export class CarolAudioEngine {
   private smoothEnergy = 0;
   private smoothPeak = 0;
 
-  // Real-time adaptive onset/beat detector state
+  // Real-time adaptive onset/kick/vocal-crescendo detector state
   private avgEnergy = 0.04;
+  private avgKick = 0.05;
+  private avgVocal = 0.05;
   private beatPulse = 0;
+  private kickPulse = 0;
+  private vocalCrescendo = 0;
   private lastBeatTime = -1;
+  private lastKickTime = -1;
 
   constructor(onDurationChange?: (dur: number) => void) {
     this.onDurationChange = onDurationChange;
@@ -112,6 +120,22 @@ export class CarolAudioEngine {
     this.trackGain = trackGain;
     this.analyser = analyser;
     this.masterGain = masterGain;
+  }
+
+  /** Returns a live MediaStream carrying the decoded track + outro chime for video recording. */
+  public getExportAudioStream(): MediaStream | null {
+    this.ensureGraph();
+    if (!this.ctx || !this.masterGain) return null;
+    if (!this.exportDest && typeof this.ctx.createMediaStreamDestination === 'function') {
+      this.exportDest = this.ctx.createMediaStreamDestination();
+      // Tap off trackGain? Tap off analyser so master mute doesn't silence exported video audio!
+      if (this.analyser) {
+        this.analyser.connect(this.exportDest);
+      } else {
+        this.masterGain.connect(this.exportDest);
+      }
+    }
+    return this.exportDest ? this.exportDest.stream : null;
   }
 
   /** Whisper-soft crystalline bell shimmer blooming beneath the choir's natural final resolution. */
@@ -315,8 +339,12 @@ export class CarolAudioEngine {
       this.analyser.getByteFrequencyData(this.frequency);
       this.analyser.getFloatTimeDomainData(this.waveform);
 
+      let kickSum = 0;
+      for (let i = 0; i < 4; i++) kickSum += this.frequency[i]; // ~40–170 Hz sub/kick punch
       let bassSum = 0;
       for (let i = 0; i < 6; i++) bassSum += this.frequency[i];
+      let vocalSum = 0;
+      for (let i = 8; i < 44; i++) vocalSum += this.frequency[i]; // ~340–1900 Hz choir/bells crescendo!
       let midSum = 0;
       for (let i = 6; i < 32; i++) midSum += this.frequency[i];
       let trebSum = 0;
@@ -329,19 +357,38 @@ export class CarolAudioEngine {
       }
 
       const fadeScale = this.computeFadeGain(songTime);
+      const kickRaw = Math.min(1, (kickSum / (4 * 255)) * 1.85) * (0.35 + 0.65 * fadeScale);
+      const vocalRaw = Math.min(1, (vocalSum / (36 * 255)) * 2.25) * (0.35 + 0.65 * fadeScale);
       const b = Math.min(1, (bassSum / (6 * 255)) * 1.65) * (0.35 + 0.65 * fadeScale);
       const m = Math.min(1, (midSum / (26 * 255)) * 1.95) * (0.35 + 0.65 * fadeScale);
       const tr = Math.min(1, (trebSum / (88 * 255)) * 2.65) * (0.35 + 0.65 * fadeScale);
       const e = Math.min(1, b * 0.4 + m * 0.36 + tr * 0.24);
 
+      // Dedicated snappy kick-drum transient detector
+      this.avgKick += (kickRaw - this.avgKick) * (1 - Math.exp(-safeDt * 3.0));
+      const kickDelta = kickRaw - this.avgKick;
+      if (kickDelta > 0.068 && songTime - this.lastKickTime > 0.23) {
+        this.kickPulse = Math.min(1, 0.62 + kickDelta * 4.8);
+        this.lastKickTime = songTime;
+      } else {
+        this.kickPulse *= Math.exp(-safeDt * 8.2);
+      }
+
+      // Dedicated smooth vocal/choral crescendo envelope (swells warmly as voices soar!)
+      this.avgVocal += (vocalRaw - this.avgVocal) * (1 - Math.exp(-safeDt * 1.1));
+      const vocalTarget = Math.min(1, Math.max(0, (vocalRaw - this.avgVocal * 0.72) * 2.4 + Math.max(0, vocalRaw - 0.38) * 0.9));
+      const vRate = vocalTarget > this.vocalCrescendo ? 8.5 : 3.2;
+      this.vocalCrescendo += (vocalTarget - this.vocalCrescendo) * (1 - Math.exp(-safeDt * vRate));
+
       this.avgEnergy += (e - this.avgEnergy) * (1 - Math.exp(-safeDt * 2.6));
       const onsetDelta = e - this.avgEnergy;
-      if (onsetDelta > 0.062 && songTime - this.lastBeatTime > 0.26) {
-        this.beatPulse = Math.min(1, 0.58 + onsetDelta * 4.5);
+      if (onsetDelta > 0.058 && songTime - this.lastBeatTime > 0.25) {
+        this.beatPulse = Math.min(1, 0.62 + onsetDelta * 4.6);
         this.lastBeatTime = songTime;
       } else {
-        this.beatPulse *= Math.exp(-safeDt * 6.5);
+        this.beatPulse *= Math.exp(-safeDt * 6.8);
       }
+      this.beatPulse = Math.max(this.beatPulse, this.kickPulse * 0.95);
 
       this.smoothBass += (b - this.smoothBass) * smoothK;
       this.smoothMid += (m - this.smoothMid) * smoothK;
@@ -358,6 +405,8 @@ export class CarolAudioEngine {
       this.smoothEnergy += (shimmer - this.smoothEnergy) * 0.07;
       this.smoothPeak += (shimmer * 0.4 - this.smoothPeak) * 0.07;
       this.beatPulse *= 0.92;
+      this.kickPulse *= 0.9;
+      this.vocalCrescendo *= 0.94;
       for (let i = 0; i < this.frequency.length; i++) {
         this.frequency[i] = Math.round(
           Math.max(0, 12 + Math.sin(songTime * 1.8 + i * 0.1) * 7) * Math.exp(-i / 75)
@@ -376,6 +425,8 @@ export class CarolAudioEngine {
       treble: this.smoothTreble,
       energy: this.smoothEnergy,
       beatPulse: this.beatPulse,
+      kickPulse: this.kickPulse,
+      vocalCrescendo: this.vocalCrescendo,
       waveformPeak: this.smoothPeak,
       climaxEnergy,
     };
@@ -400,6 +451,7 @@ export class CarolAudioEngine {
       this.masterGain.disconnect();
       this.masterGain = null;
     }
+    this.exportDest = null;
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

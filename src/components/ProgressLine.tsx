@@ -49,7 +49,7 @@ export const ProgressLine: React.FC<ProgressLineProps> = ({
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-20 px-6 pb-5 pt-6 sm:px-10 select-none"
+      className="fixed bottom-0 left-0 right-0 z-20 px-4 pb-4 pt-5 sm:px-10 sm:pb-5 sm:pt-6 select-none"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >

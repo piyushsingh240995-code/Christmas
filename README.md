@@ -4,7 +4,7 @@
 
 An interactive 3D audio-reactive Christmas short film built with **React**, **TypeScript**, **Three.js**, **Custom GLSL Shaders**, and the **Web Audio API**.
 
-The film opens inside a quiet obsidian-midnight sanctuary where **218,000 pure particles** sweep together to form a sculpted gold-and-emerald Nordmann evergreen crowned by a faceted Bethlehem star. At the loudest orchestral peak, the star detonates into a full moonlit winter valley filled with animated pure-particle characters, shifting aurora skies, **energy-tiered camera choreography**, and **true 3D world-space calligraphic lyrics**, resolving into a serene **`Merry Christmas` / *`by Senpai Ronzai`*** closing card.
+The film opens inside a quiet obsidian-midnight sanctuary where **218,000 pure particles** sweep together to form a sculpted gold-and-emerald Nordmann evergreen crowned by a faceted Bethlehem star over a glowing golden floor pool. At the loudest orchestral peak, the star detonates into a **4-chapter real-time PBR 3D Christmas world** — weaving a starlit Alpine valley with a rim-lit traveler, a cozy midnight chalet village with Victorian streetlamps and fairy-light garlands, a Gothic stone belfry with swinging brushed-bronze cathedral bells, and a 3D parallax storm-cloud corridor with Santa's ornate sleigh & four leaping reindeer — paired with a **45-cue bespoke camera storyboard**, **cross-screen adaptive framing**, and **subtle beat-synced 3D kinetic typography** resolving into a serene **`Merry Christmas` / *`by Senpai Ronzai`*** closing card.
 
 ---
 
@@ -24,14 +24,16 @@ src/
   App.tsx                        # App shell, landing hero, creator credits, WebGL mount, flash & letterbox mattes
   components/
     ProgressLine.tsx             # Minimal interactive bottom seek rail with act markers & starburst indicator
+    KineticTypographyLayer.tsx   # Zero-re-render ref-driven 3D word-by-word kinetic typography overlay
   audio/
     carolAudio.ts                # HTMLAudioElement + Web Audio AnalyserNode, beat detection & soft outro chime
   scene/
     timeline.ts                  # Single source of truth: audio URL, act timestamps, lyric cues & helpers
     particleData.ts              # Procedural 3D evergreen geometry, ornaments, garlands, icicles & crown star
-    lyricSampler.ts              # Offscreen canvas typography rasterizer -> curved 3D letterform point clouds
-    winterStory.ts               # Animated winter world: moon, village, bells, choir, snowman, sleigh & frost
-    carolScene.ts                # WebGL renderer, custom GLSL shaders, sky grading, dual-layer lyrics & camera rig
+    kineticLyrics.ts             # 45-cue hand-authored storyboard, chapter routing, layouts & shared ribbon wave math
+    winterAssets.ts              # Procedural PBR canvas textures & multi-part 3D asset builders (chalet, bells, sleigh, lamps)
+    winter3DWorld.ts             # 4-chapter real-time PBR 3D Christmas world (valley, village, bells & skyflight)
+    carolScene.ts                # WebGL renderer, RoomEnvironment PBR lighting, adaptive cross-screen FOV & camera rig
 ```
 
 ---
@@ -67,44 +69,34 @@ Generated deterministically with a seeded PRNG (`mulberry32`) into flat typed ar
 
 - During the tree act, the needle layer renders with **`depthWrite: true`** and a solid circular cutout shader, preventing depth-sorting flicker across all 360° camera angles. As the winter valley takes over, the tree smoothly switches to fade out cleanly and hides completely behind the lyrics.
 
-### Layer 4 — 3D Typography & Lyric Rasterizer (`src/scene/lyricSampler.ts`)
-- Renders every lyric cue onto an offscreen 2D canvas using real festive fonts loaded in `index.html`:
-  - **`Berkshire Swash`** for sung winter lyric phrases.
-  - **`Great Vibes`** for the closing **`Merry Christmas`** centerpiece.
-  - **`Cormorant Garamond`** italic for *`by Senpai Ronzai`*.
-- Dynamically shrinks font size using `ctx.measureText` (`fitFontSize()`) so long phrases fit comfortably within safe margins.
-- Samples pixel alpha directly into **`16,000` pure letterform particles** (zero noisy background specks) laid onto a gentle concave 3D arc facing `+Z` in world space at `(0, 5.1, 0)`.
+### Layer 4 — Kinetic Typography & Storyboard (`src/scene/kineticLyrics.ts` & `src/components/KineticTypographyLayer.tsx`)
+- Maps every lyric cue (`0–44`) in `timeline.ts` to a **hand-authored 45-cue cinema storyboard** (no repeating loops) assigning each moment its 3D chapter (`valley`, `village`, `bells`, `skyflight`), camera framing (`pos`, `look`, `fov`, `roll`, drift vector, hard-cut flag, and palette flash), and one of **five native-DOM typography layouts** driven at 60fps via an imperative ref (zero React re-renders):
+  - **`duo-serif`** — Serene uppercase `Cormorant Garamond` floating above the scene.
+  - **`wave-ride`** — Individual words gliding along the exact wave curve (`getRibbonYNorm()` / `getRibbonSlopeDeg()`) of the gold horizon ribbon.
+  - **`split-flank`** — Symmetrical statement phrases framing the center focal subject on left and right.
+  - **`cloud-stack`** — Bold italic uppercase `Barlow Condensed` stacked in true CSS **`perspective(900px)` 3D tilt** across dramatic climax beats.
+  - **`finale-card`** — **`Great Vibes`** **`Merry Christmas`** paired with **`Cormorant Garamond`** italic *`by Senpai Ronzai`*.
+- All typography renders inside a **centered aspect-safe stage** (`min(92vw, 1340px) × min(86vh, 860px)`) with `vmin`/`clamp()` sizing so framing matches across mobile portrait, tablet, laptop, desktop, and ultrawide screens.
+- A **subtle beat-synced luminance glow** pulses each word softly with live FFT energy — warm champagne-gold on festive words (`Merry`, `Christmas`, `cheer`, `bell`, `ring`, `ding`, `dong`, `joyful`, `song`) and crisp frost-white on winter lines.
 
-### Layer 5 — Animated Storybook Winter World (`src/scene/winterStory.ts`)
-All winter scenery is constructed procedurally out of particles and animated dynamically every frame:
-- **Twin Golden Bells** — Swinging left/right on the beat with radiating spark bursts on bell lyrics and bell-scene cuts.
-- **Moonlit Choir** — Three swaying particle carolers bouncing to the rhythm with rising musical light motes.
-- **Santa's Sleigh & Reindeer** — Sweeping across the upper moonlit sky arch with a golden stardust comet trail.
-- **Snow Valley Village & Snowman** — Four glowing snow-roofed cottages, a miniature lit pine, a vintage streetlamp, and a gently bobbing snowman.
-- **Moon & Silver Frost** — Crisp winter moon and flanking frost shimmer reacting to `"silver / sweet / snow"` cues and sky flight scenes.
-- Per-scene spotlighting smoothly raises the active hero group while dimming background props so each chapter reads as a distinct theatrical set.
+### Layer 5 — Procedural PBR Asset Library & 4-Chapter 3D World (`src/scene/winterAssets.ts` & `src/scene/winter3DWorld.ts`)
+Built 100% in real-time WebGL with zero external image fetches, studio reflections via **`RoomEnvironment` + `PMREMGenerator`**, and a 3-point lighting rig (`HemisphereLight`, moon `DirectionalLight`, and chapter-gated warm `PointLight`s):
+- **Procedural PBR Canvas Textures (`winterAssets.ts`)**: Tiling snow bump/sparkle map, rounded horizontal log timber, mullioned glowing cottage windows, masonry stonework, multi-octave backlit cloud puffs, and radial glow sprites.
+- **World A — `valley` (Starlit Alpine Valley)**: Full-sphere Milky Way + flowing emerald-gold aurora + crescent moon sky dome, bump-mapped PBR snow terrain (`groundHeightAt(x, z)`), **68 instanced sculpted drooping evergreens** (`InstancedMesh`), distant glowing Alpine chalet, rolling volumetric valley mist sheets, twin extruded 3D audio-reactive ribbons (gold `#ffbc54` and frost `#9acbff`), and a **sculpted rim-lit 3D winter traveler** (`LatheGeometry` belted coat, knit beanie, boots, fluttering crimson scarf, flickering caged brass lantern).
+- **World B — `village` (Midnight Alpine Courtyard)**: Three architectural chalets (stone plinths, log walls, beveled snow-covered gable roofs, chimneys, porch posts, wreaths, eaves fairy-light garlands), **four wrought-iron Victorian streetlamps** linked by sagging golden catenary festoon lights, and flanking snow pines.
+- **World C — `bells` (Starlit Gothic Stone Belfry)**: Twin masonry pillars, stone arch, heavy oak crossbeam, **twin swinging brushed-bronze `LatheGeometry` cathedral bells** countering on the beat, and expanding golden 3D acoustic shock rings.
+- **World D — `skyflight` (Parallax Storm Clouds & Ornate Sleigh)**: **36 billowing 3D cloud-puff layers** rushing past with true Z parallax beneath a deep starry zenith, crowned by **Santa's ornate scrolled `TubeGeometry` sleigh & four articulated leaping reindeer** trailing golden stardust.
 
-### Layer 6 — Rendering Pipeline, Sky Moods & Shaders (`src/scene/carolScene.ts`)
-- **Renderer**: WebGL with `ACESFilmicToneMapping` (`exposure: 0.94`), DPR capped at `1.5` (`1.0` on software WebGL fallback), and a half-resolution `UnrealBloomPass` tuned with high restraint (`threshold: 0.92`, base `strength: 0.08`).
+### Layer 6 — Rendering Pipeline, Bloom & Hard-Cut Transitions (`src/scene/carolScene.ts`)
+- **Renderer**: WebGL with `ACESFilmicToneMapping` (`exposure: 1.04`), DPR capped at `1.5` (`1.0` on software WebGL fallback), and a half-resolution `UnrealBloomPass` tuned cleanly for the tree sanctuary and post-starburst 3D chapters.
 - **Two-Stage Atmosphere**:
-  1. **Tree Act (`0:00 – 21.78s`)**: Held in a cohesive, pure **obsidian-midnight sanctuary** with zero weather or aurora flips, preserving total suspense and contrast until the starburst peak.
-  2. **Winter Valley (`22.18s – 90.0s`)**: Dynamically grades the sky dome, drifting northern-lights aurora ribbon, and snow ground tint across five distinct moods:
-     - **Bell Tower Ember** (warm bronze-amber & molten gold)
-     - **Royal Choir Sapphire** (cobalt midnight & ice-blue frost)
-     - **Northern Lights Emerald** (deep pine-indigo & teal-emerald aurora)
-     - **Alpine Twilight Rose** (plum-slate & rose-champagne glow)
-     - **Golden Finale Hearth** (champagne-navy dusk & radiant gold)
-- **Dual-Layer Silk-Ink Lyric Transitions**: Two reusable `THREE.Points` slots prevent overlapping clutter or tangled morph streaks. Outgoing lines dissolve swiftly with cosine-squared falloff while drifting gently up; incoming lines appear with a feathered left-to-right calligraphic wipe (`uReveal`) and subtle 3D Z-depth arrival.
+  1. **Tree Act (`0:00 – 21.78s`)**: Held in a pure **obsidian-midnight sanctuary** grounded by a glowing golden floor reflection pool — zero weather flips before the starburst peak.
+  2. **Post-Starburst 4-Chapter Stage (`22.18s – 90.0s`)**: Storyboard-driven hard-cut camera snaps and palette-matched flashes weaving `valley`, `village`, `bells`, and `skyflight` with gentle atmospheric fog depth.
 
-### Layer 7 — Energy-Tiered Camera Choreography (`src/scene/carolScene.ts`)
-- **Tree Act**: Smooth clockwise `CatmullRomCurve3` crane rail climbing gracefully from a monumental wide hero angle through two poised close-ups and into a crown-star lock.
-- **Lyric Act**: Uses a **hand-authored per-cue choreography table (`CUE_CHOREO`)** paired with **8 tight, lyric-first camera setups** (`z: 15.6 – 20.4`, `fov: 36° – 43°`, `|x| <= 6.0`) so lyrics stay large, sharp, and never drift far away:
-  - **`low`** — Slow, serene, intimate glides with minimal flash and gentle drift for quiet verses.
-  - **`mid`** — Buoyant parallax arcs with subtle cut punches for narrative storytelling lines.
-  - **`refrain`** — Crisp left-right bell-pendulum swings locked to *"Ding, dong, ding, dong"*.
-  - **`climax`** — Tight aggressive push-ins, whip-cut speed-ramp deceleration, dolly-zoom FOV kicks, Dutch roll, directional snow wind surges, and deeper letterbox compression on brass/chorus peaks.
-  - **`tender`** — Deliberately slowing, symmetrical pullbacks unwinding flashes to zero as the song resolves.
-- **Responsive Framing**: Automatically scales static lyric width on resize and adjusts portrait camera distance so nothing clips on mobile screens.
+### Layer 7 — Camera Choreography & Cross-Screen Framing (`src/scene/carolScene.ts`)
+- **Tree Act**: Smooth clockwise `CatmullRomCurve3` crane rail climbing gracefully from a monumental low wide hero angle through two poised close-ups and into a crown-star lock.
+- **Post-Starburst Storyboard Rig**: Reads each cue's bespoke `ShotSpec` (position, target, FOV, Dutch roll, drift vector, damping, and hard-cut flag) with subtle beat-synced FOV kicks — zero repetitive looping shots.
+- **Universal Cross-Screen Framing**: Preserves horizontal field of view across aspect ratios (`computeAdaptiveFov()`, anchored to `16:9` and clamped cleanly up to `72°` on narrow portrait screens) so characters, chalets, bells, and sleigh frame consistently on phones, laptops, and ultrawides.
 
 ### Layer 8 — Minimal UI Shell & Controls (`src/App.tsx` & `src/components/ProgressLine.tsx`)
 - Full-viewport WebGL canvas mount with an optical CSS radial edge vignette (zero `backdrop-filter`).
@@ -120,8 +112,8 @@ All winter scenery is constructed procedurally out of particles and animated dyn
 2. On every animation frame, `App.tsx` computes frame `dt`, reads current playback time from `CarolAudioEngine`, and samples live FFT bands and `beatPulse`.
 3. `carolScene.update()` advances global phase envelopes (`gatherProgress`, `climaxLock`, `burstFlash`, `winterMix`, `outroMix`).
 4. Tree layers, crown star, debris, snow, and outro halo update via analytical GLSL uniforms.
-5. During the winter act, `LYRIC_CUES` drives dual-slot calligraphic lyric transitions, per-cue scene mood grading, directional snow wind whips, edit flash intensity, letterbox matte height, and `winterStory.update()`.
-6. The camera rig damps smoothly toward the active cue's shot coordinates, FOV, and Dutch roll (or hands control seamlessly to `OrbitControls` if the user drags).
+5. After the starburst, `getWorldChapterForTime()` and `getKineticCueForTime()` route the active 3D chapter (`valley`, `village`, `bells`, or `skyflight`) and bespoke camera shot while `KineticTypographyLayer` drives beat-glowing word-by-word 3D DOM typography inside the aspect-safe stage.
+6. The camera rig applies hard cuts or smooth glides with adaptive cross-screen FOV (or hands control seamlessly to `OrbitControls` if the user drags).
 7. `EffectComposer` renders the scene + subtle bloom pass directly to the canvas.
 
 ---
